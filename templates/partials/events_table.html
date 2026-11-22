@@ -1,0 +1,16 @@
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Event</th>{% if show_club %}<th>Club</th>{% endif %}<th>When</th><th>Venue</th><th>Places</th></tr></thead>
+    <tbody>
+    {% for event in events %}
+      <tr>
+        <td><a href="{{ event.get_absolute_url }}">{{ event.title }}</a>{% if event.is_cancelled %} <span class="badge badge-danger">Cancelled</span>{% endif %}</td>
+        {% if show_club %}<td><a href="{{ event.club.get_absolute_url }}">{{ event.club.name }}</a></td>{% endif %}
+        <td>{{ event.starts_at|date:"D j M Y, H:i" }}</td>
+        <td>{{ event.venue }}</td>
+        <td>{% if event.capacity %}{{ event.attendee_count }} of {{ event.capacity }}{% else %}{{ event.attendee_count }} registered{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>

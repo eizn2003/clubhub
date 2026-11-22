@@ -1,0 +1,116 @@
+from django.conf import settings
+from django.contrib.auth.models import AbstractUser
+from django.db import models
+from django.urls import reverse
+from django.utils import timezone
+
+
+class User(AbstractUser):
+    STUDENT = "student"
+    LEADER = "leader"
+    ROLE_CHOICES = [(STUDENT, "Student"), (LEADER, "Club leader")]
+
+    role = models.CharField(max_length=10, choices=ROLE_CHOICES, default=STUDENT)
+
+    @property
+    def is_leader(self):
+        return self.role == self.LEADER
+
+    @property
+    def display_name(self):
+        return self.get_full_name() or self.username
+
+
+class Club(models.Model):
+    CATEGORY_CHOICES = [
+        ("academic", "Academic"),
+        ("arts", "Arts and culture"),
+        ("faith", "Faith and community"),
+        ("service", "Community service"),
+        ("sports", "Sports"),
+        ("technology", "Technology"),
+        ("other", "Other"),
+    ]
+
+    name = models.CharField(max_length=100, unique=True)
+    description = models.TextField()
+    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default="other")
+    leader = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="led_clubs")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    def get_absolute_url(self):
+        return reverse("club_detail", args=[self.pk])
+
+    @property
+    def member_count(self):
+        return self.memberships.filter(status=Membership.APPROVED).count()
+
+
+class Membership(models.Model):
+    PENDING = "pending"
+    APPROVED = "approved"
+    STATUS_CHOICES = [(PENDING, "Pending"), (APPROVED, "Approved")]
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="memberships")
+    club = models.ForeignKey(Club, on_delete=models.CASCADE, related_name="memberships")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [models.UniqueConstraint(fields=["user", "club"], name="unique_membership")]
+
+    def __str__(self):
+        return f"{self.user} in {self.club} ({self.status})"
+
+
+class Event(models.Model):
+    club = models.ForeignKey(Club, on_delete=models.CASCADE, related_name="events")
+    title = models.CharField(max_length=150)
+    description = models.TextField()
+    venue = models.CharField(max_length=150)
+    starts_at = models.DateTimeField()
+    capacity = models.PositiveIntegerField(null=True, blank=True, help_text="Leave empty for no limit.")
+    is_cancelled = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["starts_at"]
+
+    def __str__(self):
+        return self.title
+
+    def get_absolute_url(self):
+        return reverse("event_detail", args=[self.pk])
+
+    @property
+    def is_past(self):
+        return self.starts_at < timezone.now()
+
+    @property
+    def attendee_count(self):
+        return self.rsvps.count()
+
+    @property
+    def is_full(self):
+        return self.capacity is not None and self.attendee_count >= self.capacity
+
+    @property
+    def spots_left(self):
+        return None if self.capacity is None else max(self.capacity - self.attendee_count, 0)
+
+
+class RSVP(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="rsvps")
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="rsvps")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [models.UniqueConstraint(fields=["user", "event"], name="unique_rsvp")]

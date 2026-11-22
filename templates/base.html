@@ -1,0 +1,41 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Student Clubs{% endblock %} | Student Clubs</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="{% url 'club_list' %}">Student Clubs</a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+      <nav id="site-nav" class="site-nav" aria-label="Main">
+        <a href="{% url 'club_list' %}"{% if request.resolver_match.url_name == 'club_list' %} aria-current="page"{% endif %}>Clubs</a>
+        <a href="{% url 'event_list' %}"{% if request.resolver_match.url_name == 'event_list' %} aria-current="page"{% endif %}>Events</a>
+        {% if user.is_authenticated %}
+          <a href="{% url 'dashboard' %}"{% if request.resolver_match.url_name == 'dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
+          <span class="nav-user">{{ user.display_name }}</span>
+          <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="nav-button">Log out</button></form>
+        {% else %}
+          <a href="{% url 'login' %}">Log in</a>
+          <a class="nav-cta" href="{% url 'register' %}">Create account</a>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    {% if messages %}
+      <div class="messages">
+        {% for message in messages %}<p class="message message-{{ message.level_tag }}" role="status">{{ message }}</p>{% endfor %}
+      </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer"><div class="container">Student Club and Event Manager</div></footer>
+  <script src="{% static 'js/app.js' %}"></script>
+</body>
+</html>

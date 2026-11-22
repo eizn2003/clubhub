@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Members of {{ club.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Members</h1><p class="meta"><a href="{{ club.get_absolute_url }}">{{ club.name }}</a></p></div>
+</div>
+<section>
+  <h2>Join requests ({{ pending|length }})</h2>
+  {% if pending %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Name</th><th>Email</th><th>Requested</th><th></th></tr></thead>
+    <tbody>
+    {% for m in pending %}
+      <tr><td>{{ m.user.display_name }}</td><td>{{ m.user.email }}</td><td>{{ m.created_at|date:"j M Y" }}</td>
+        <td class="row-actions">
+          <form method="post" action="{% url 'membership_action' club.pk m.pk 'approve' %}">{% csrf_token %}<button class="btn btn-primary btn-small" type="submit">Approve</button></form>
+          <form method="post" action="{% url 'membership_action' club.pk m.pk 'reject' %}">{% csrf_token %}<button class="btn btn-small" type="submit">Decline</button></form>
+        </td></tr>
+    {% endfor %}
+    </tbody></table></div>
+  {% else %}<div class="empty"><p>No pending requests.</p></div>{% endif %}
+</section>
+<section>
+  <h2>Approved members ({{ approved|length }})</h2>
+  {% if approved %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Name</th><th>Email</th><th>Joined</th><th></th></tr></thead>
+    <tbody>
+    {% for m in approved %}
+      <tr><td>{{ m.user.display_name }}</td><td>{{ m.user.email }}</td><td>{{ m.created_at|date:"j M Y" }}</td>
+        <td class="row-actions"><form method="post" action="{% url 'membership_action' club.pk m.pk 'remove' %}" data-confirm="Remove {{ m.user.display_name }} from the club?">{% csrf_token %}<button class="btn btn-small" type="submit">Remove</button></form></td></tr>
+    {% endfor %}
+    </tbody></table></div>
+  {% else %}<div class="empty"><p>No members yet.</p></div>{% endif %}
+</section>
+{% endblock %}

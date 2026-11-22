@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Dashboard</h1><p class="meta">Signed in as {{ user.display_name }} ({{ user.get_role_display|lower }})</p></div>
+  {% if user.is_leader %}<a class="btn btn-primary" href="{% url 'club_create' %}">Create a club</a>{% endif %}
+</div>
+
+{% if user.is_leader %}
+<section>
+  <h2>Clubs you lead</h2>
+  {% if led_clubs %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Club</th><th>Members</th><th>Pending requests</th><th></th></tr></thead>
+    <tbody>
+    {% for club in led_clubs %}
+      <tr><td><a href="{{ club.get_absolute_url }}">{{ club.name }}</a></td><td>{{ club.members_total }}</td>
+        <td>{{ club.pending_total }}</td>
+        <td class="row-actions"><a class="btn btn-small" href="{% url 'club_members' club.pk %}">Members</a><a class="btn btn-small" href="{% url 'event_create' club.pk %}">New event</a></td></tr>
+    {% endfor %}
+    </tbody></table></div>
+  {% else %}<div class="empty"><p>You have not created a club yet.</p><a class="btn btn-primary" href="{% url 'club_create' %}">Create a club</a></div>{% endif %}
+</section>
+{% if led_events %}<section><h2>Upcoming events in your clubs</h2>{% with events=led_events %}{% include "partials/events_table.html" with show_club=True %}{% endwith %}</section>{% endif %}
+{% endif %}
+
+<section>
+  <h2>Your memberships</h2>
+  {% if memberships %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Club</th><th>Status</th></tr></thead>
+    <tbody>{% for m in memberships %}<tr><td><a href="{{ m.club.get_absolute_url }}">{{ m.club.name }}</a></td>
+      <td>{% if m.status == "approved" %}<span class="badge badge-ok">Member</span>{% else %}<span class="badge">Request pending</span>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="empty"><p>You have not joined any clubs.</p><a class="btn" href="{% url 'club_list' %}">Browse clubs</a></div>{% endif %}
+</section>
+
+<section>
+  <h2>Events you registered for</h2>
+  {% if rsvps %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Event</th><th>Club</th><th>When</th><th>Venue</th></tr></thead>
+    <tbody>{% for r in rsvps %}<tr><td><a href="{{ r.event.get_absolute_url }}">{{ r.event.title }}</a></td><td>{{ r.event.club.name }}</td><td>{{ r.event.starts_at|date:"D j M Y, H:i" }}</td><td>{{ r.event.venue }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="empty"><p>No upcoming registrations.</p><a class="btn" href="{% url 'event_list' %}">Browse events</a></div>{% endif %}
+</section>
+{% endblock %}
