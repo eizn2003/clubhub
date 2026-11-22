@@ -1,0 +1,23 @@
+<ul class="stubs">
+  {% for event in events %}
+  <li class="stub{% if event.is_cancelled %} is-cancelled{% endif %}">
+    <a class="stub-date tile tile-{{ event.club.accent }}" href="{{ event.get_absolute_url }}" tabindex="-1" aria-hidden="true"><b>{{ event.starts_at|date:"j" }}</b><span>{{ event.starts_at|date:"M" }}</span></a>
+    <div class="stub-main">
+      <h3><a href="{{ event.get_absolute_url }}">{{ event.title }}</a>{% if event.is_cancelled %} <span class="badge badge-danger">Cancelled</span>{% endif %}</h3>
+      <p class="stub-meta">
+        <span><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg>{{ event.starts_at|date:"D, H:i" }}</span>
+        <span><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>{{ event.venue }}</span>
+        {% if show_club %}<span><svg class="i" aria-hidden="true"><use href="#i-users"/></svg><a href="{{ event.club.get_absolute_url }}">{{ event.club.name }}</a></span>{% endif %}
+      </p>
+    </div>
+    <div class="stub-cap">
+      {% if event.capacity %}
+        <div class="meter{% if event.is_full %} is-full{% endif %}" style="--fill: {{ event.fill_percent }}%"><span></span></div>
+        <p>{% if event.is_full %}Full{% else %}{{ event.spots_left }} place{{ event.spots_left|pluralize }} left{% endif %}</p>
+      {% else %}
+        <p>{{ event.attendee_count }} going</p>
+      {% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ul>

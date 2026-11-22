@@ -1,7 +1,13 @@
 {% extends "base.html" %}
 {% block title %}Events{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Upcoming events</h1></div>
-{% if events %}{% include "partials/events_table.html" with show_club=True %}
-{% else %}<div class="empty"><p>No events are scheduled yet.</p></div>{% endif %}
+<div class="page-head"><div><h1>Upcoming events</h1><p class="meta">Everything happening across every club, soonest first.</p></div></div>
+{% if events %}
+  {% regroup events by starts_at|date:"F Y" as months %}
+  {% for month in months %}
+    <section class="month"><h2>{{ month.grouper }}</h2>{% include "partials/event_stubs.html" with events=month.list show_club=True %}</section>
+  {% endfor %}
+{% else %}
+  {% include "partials/empty.html" with title="No events are scheduled" text="When a club leader posts an event, it appears here." %}
+{% endif %}
 {% endblock %}

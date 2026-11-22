@@ -1,40 +1,63 @@
 {% extends "base.html" %}
 {% block title %}{{ event.title }}{% endblock %}
-{% block content %}
-<div class="page-head">
-  <div>
-    <h1>{{ event.title }}{% if event.is_cancelled %} <span class="badge badge-danger">Cancelled</span>{% endif %}</h1>
-    <p class="meta">Hosted by <a href="{{ event.club.get_absolute_url }}">{{ event.club.name }}</a></p>
+{% block main %}
+<main id="main">
+  <section class="banner tile tile-{{ event.club.accent }}">
+    <div class="container banner-inner">
+      <div class="banner-date"><b>{{ event.starts_at|date:"j" }}</b><span>{{ event.starts_at|date:"F Y" }}</span></div>
+      <h1>{{ event.title }}</h1>
+      <p class="banner-sub">Hosted by <a href="{{ event.club.get_absolute_url }}">{{ event.club.name }}</a>{% if event.is_cancelled %} <span class="badge badge-danger">Cancelled</span>{% endif %}</p>
+    </div>
+  </section>
+  <div class="container page">
+    <div class="split">
+      <div class="stack-lg">
+        <section><h2>Details</h2><p class="prose" style="margin-top:1rem">{{ event.description|linebreaksbr }}</p></section>
+        {% if is_club_leader %}
+        <section>
+          <h2 style="margin-bottom:1.25rem">Attendees <span class="badge">{{ attendees|length }}</span></h2>
+          {% if attendees %}
+          <ul class="rowlist">
+            {% for r in attendees %}
+            <li class="row"><span class="avatar tile tile-{{ r.user.accent }}" aria-hidden="true">{{ r.user.initials }}</span>
+              <div class="row-main"><strong>{{ r.user.display_name }}</strong><p class="meta">{{ r.user.email }}, registered {{ r.created_at|date:"j M, H:i" }}</p></div></li>
+            {% endfor %}
+          </ul>
+          {% else %}{% include "partials/empty.html" with title="Nobody has registered yet" text="Share the event with your members to fill the places." %}{% endif %}
+        </section>
+        {% endif %}
+      </div>
+      <aside>
+        <div class="panel">
+          <dl class="facts">
+            <div><dt><svg class="i" aria-hidden="true"><use href="#i-calendar"/></svg></dt><dd>{{ event.starts_at|date:"l j F" }}<span class="sub">{{ event.starts_at|date:"H:i" }}</span></dd></div>
+            <div><dt><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg></dt><dd>{{ event.venue }}</dd></div>
+            <div><dt><svg class="i" aria-hidden="true"><use href="#i-users"/></svg></dt>
+              <dd>{% if event.capacity %}{{ event.attendee_count }} of {{ event.capacity }} places taken{% else %}{{ event.attendee_count }} registered<span class="sub">No place limit</span>{% endif %}</dd></div>
+          </dl>
+          {% if event.capacity %}<div class="meter{% if event.is_full %} is-full{% endif %}" style="--fill: {{ event.fill_percent }}%"><span></span></div>{% endif %}
+          <div class="actions">
+          {% if is_club_leader and not event.is_cancelled %}
+            <a class="btn" href="{% url 'event_edit' event.pk %}">Edit event</a>
+            <form method="post" action="{% url 'event_cancel' event.pk %}" data-confirm="Registered attendees will see the event marked as cancelled. This cannot be undone." data-confirm-title="Cancel this event?">{% csrf_token %}<button class="btn btn-danger" type="submit">Cancel event</button></form>
+          {% elif event.is_cancelled %}
+            <span class="badge badge-danger">This event was cancelled</span>
+          {% elif has_rsvp %}
+            <span class="badge badge-ok"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>You are registered</span>
+            <form method="post" action="{% url 'event_unrsvp' event.pk %}">{% csrf_token %}<button class="btn" type="submit">Cancel registration</button></form>
+          {% elif can_rsvp %}
+            <form method="post" action="{% url 'event_rsvp' event.pk %}">{% csrf_token %}<button class="btn btn-primary btn-large" type="submit">Register for this event</button></form>
+          {% elif event.is_full %}
+            <span class="badge badge-danger">This event is full</span>
+          {% elif event.is_past %}
+            <span class="badge">This event has ended</span>
+          {% elif not user.is_authenticated %}
+            <a class="btn btn-primary btn-large" href="{% url 'login' %}?next={{ request.path }}">Log in to register</a>
+          {% endif %}
+          </div>
+        </div>
+      </aside>
+    </div>
   </div>
-  <div class="actions">
-    {% if is_club_leader and not event.is_cancelled %}
-      <a class="btn" href="{% url 'event_edit' event.pk %}">Edit event</a>
-      <form method="post" action="{% url 'event_cancel' event.pk %}" data-confirm="Cancel this event? This cannot be undone.">{% csrf_token %}<button class="btn btn-danger" type="submit">Cancel event</button></form>
-    {% elif has_rsvp and not event.is_cancelled %}
-      <span class="badge badge-ok">Registered</span>
-      <form method="post" action="{% url 'event_unrsvp' event.pk %}">{% csrf_token %}<button class="btn" type="submit">Cancel registration</button></form>
-    {% elif can_rsvp %}
-      <form method="post" action="{% url 'event_rsvp' event.pk %}">{% csrf_token %}<button class="btn btn-primary" type="submit">Register</button></form>
-    {% elif not user.is_authenticated and not event.is_cancelled and not event.is_past %}
-      <a class="btn btn-primary" href="{% url 'login' %}?next={{ request.path }}">Log in to register</a>
-    {% endif %}
-  </div>
-</div>
-<dl class="facts">
-  <div><dt>Date and time</dt><dd>{{ event.starts_at|date:"l j F Y, H:i" }}</dd></div>
-  <div><dt>Venue</dt><dd>{{ event.venue }}</dd></div>
-  <div><dt>Places</dt><dd>{% if event.capacity %}{{ event.attendee_count }} of {{ event.capacity }} taken{% if event.is_full %} (full){% endif %}{% else %}No limit, {{ event.attendee_count }} registered{% endif %}</dd></div>
-</dl>
-<section class="panel"><h2>Details</h2><p class="prose">{{ event.description|linebreaksbr }}</p></section>
-{% if is_club_leader %}
-<section>
-  <h2>Attendees ({{ attendees|length }})</h2>
-  {% if attendees %}
-  <div class="table-wrap"><table>
-    <thead><tr><th>Name</th><th>Email</th><th>Registered</th></tr></thead>
-    <tbody>{% for r in attendees %}<tr><td>{{ r.user.display_name }}</td><td>{{ r.user.email }}</td><td>{{ r.created_at|date:"j M Y, H:i" }}</td></tr>{% endfor %}</tbody>
-  </table></div>
-  {% else %}<div class="empty"><p>Nobody has registered yet.</p></div>{% endif %}
-</section>
-{% endif %}
+</main>
 {% endblock %}

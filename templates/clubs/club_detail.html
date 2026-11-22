@@ -1,34 +1,50 @@
 {% extends "base.html" %}
 {% block title %}{{ club.name }}{% endblock %}
-{% block content %}
-<div class="page-head">
-  <div>
-    <h1>{{ club.name }}</h1>
-    <p class="meta">{{ club.get_category_display }}. Led by {{ club.leader.display_name }}. {{ club.member_count }} member{{ club.member_count|pluralize }}.</p>
+{% block main %}
+<main id="main">
+  <section class="banner tile tile-{{ club.accent }}">
+    <div class="container banner-inner">
+      <span class="banner-kicker">{{ club.get_category_display }}</span>
+      <h1>{{ club.name }}</h1>
+      <p class="banner-sub">Led by {{ club.leader.display_name }}</p>
+    </div>
+  </section>
+  <div class="container page">
+    <div class="split">
+      <div class="stack-lg">
+        <section><h2>About</h2><p class="prose" style="margin-top:1rem">{{ club.description|linebreaksbr }}</p></section>
+        <section>
+          <h2 style="margin-bottom:1.25rem">Upcoming events</h2>
+          {% if events %}{% include "partials/event_stubs.html" %}
+          {% else %}{% include "partials/empty.html" with title="No events scheduled" text="Check back soon, or ask the club leader what is planned." %}{% endif %}
+        </section>
+      </div>
+      <aside>
+        <div class="panel">
+          <p class="panel-title">{{ club.member_count }}</p>
+          <p class="meta">member{{ club.member_count|pluralize }}</p>
+          <div class="actions">
+          {% if is_club_leader %}
+            <a class="btn btn-primary" href="{% url 'event_create' club.pk %}"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Create event</a>
+            <a class="btn" href="{% url 'club_members' club.pk %}">Manage members{% if pending_count %} <span class="badge badge-sun">{{ pending_count }} new</span>{% endif %}</a>
+            <a class="btn" href="{% url 'club_edit' club.pk %}">Edit club</a>
+          {% elif user.is_authenticated %}
+            {% if membership.status == "approved" %}
+              <span class="badge badge-ok"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>You are a member</span>
+              <form method="post" action="{% url 'club_leave' club.pk %}" data-confirm="You will no longer see this club in your dashboard." data-confirm-title="Leave {{ club.name }}?">{% csrf_token %}<button class="btn" type="submit">Leave club</button></form>
+            {% elif membership.status == "pending" %}
+              <span class="badge badge-sun">Request pending</span>
+              <form method="post" action="{% url 'club_leave' club.pk %}">{% csrf_token %}<button class="btn" type="submit">Cancel request</button></form>
+            {% else %}
+              <form method="post" action="{% url 'club_join' club.pk %}">{% csrf_token %}<button class="btn btn-primary" type="submit">Request to join</button></form>
+            {% endif %}
+          {% else %}
+            <a class="btn btn-primary" href="{% url 'login' %}?next={{ request.path }}">Log in to join</a>
+          {% endif %}
+          </div>
+        </div>
+      </aside>
+    </div>
   </div>
-  <div class="actions">
-    {% if is_club_leader %}
-      <a class="btn" href="{% url 'club_members' club.pk %}">Manage members</a>
-      <a class="btn" href="{% url 'club_edit' club.pk %}">Edit club</a>
-      <a class="btn btn-primary" href="{% url 'event_create' club.pk %}">Create event</a>
-    {% elif user.is_authenticated %}
-      {% if membership.status == "approved" %}
-        <span class="badge badge-ok">Member</span>
-        <form method="post" action="{% url 'club_leave' club.pk %}" data-confirm="Leave this club?">{% csrf_token %}<button class="btn" type="submit">Leave club</button></form>
-      {% elif membership.status == "pending" %}
-        <span class="badge">Request pending</span>
-        <form method="post" action="{% url 'club_leave' club.pk %}">{% csrf_token %}<button class="btn" type="submit">Cancel request</button></form>
-      {% else %}
-        <form method="post" action="{% url 'club_join' club.pk %}">{% csrf_token %}<button class="btn btn-primary" type="submit">Request to join</button></form>
-      {% endif %}
-    {% else %}
-      <a class="btn btn-primary" href="{% url 'login' %}?next={{ request.path }}">Log in to join</a>
-    {% endif %}
-  </div>
-</div>
-<section class="panel"><h2>About</h2><p class="prose">{{ club.description|linebreaksbr }}</p></section>
-<section>
-  <h2>Upcoming events</h2>
-  {% if events %}{% include "partials/events_table.html" %}{% else %}<div class="empty"><p>No upcoming events.</p></div>{% endif %}
-</section>
+</main>
 {% endblock %}

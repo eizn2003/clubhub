@@ -1,14 +1,20 @@
 {% extends "base.html" %}
 {% block title %}Log in{% endblock %}
-{% block content %}
-<section class="narrow">
-  <h1>Log in</h1>
-  <form method="post" class="panel stack" novalidate>
-    {% csrf_token %}
-    {% include "partials/form_body.html" %}
-    <input type="hidden" name="next" value="{{ next }}">
-    <div class="actions"><button class="btn btn-primary" type="submit">Log in</button></div>
-  </form>
-  <p class="aside">No account yet? <a href="{% url 'register' %}">Create one</a>.</p>
-</section>
+{% block main %}
+<main id="main" class="auth">
+  <div class="auth-art tile tile-0">
+    <h1>Welcome back.</h1>
+    <p>Your clubs, requests and events are waiting on your dashboard.</p>
+  </div>
+  <div class="auth-form">
+    <h2>Log in</h2>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      <div class="form-grid">{% include "partials/form_body.html" %}</div>
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="form-actions"><button class="btn btn-primary btn-large btn-block" type="submit">Log in</button></div>
+    </form>
+    <p class="auth-switch">No account yet? <a href="{% url 'register' %}">Create one</a>.</p>
+  </div>
+</main>
 {% endblock %}

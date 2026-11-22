@@ -1,0 +1,13 @@
+<li>
+  <a class="poster" href="{{ club.get_absolute_url }}">
+    <span class="poster-art tile tile-{{ club.accent }}">
+      <span class="poster-cat">{{ club.get_category_display }}</span>
+      <span class="poster-initial" aria-hidden="true">{{ club.initial }}</span>
+    </span>
+    <span class="poster-body">
+      <span class="poster-name">{{ club.name }}</span>
+      <span class="poster-desc">{{ club.description|truncatewords:18 }}</span>
+      <span class="poster-meta"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg>{{ club.members_total }} member{{ club.members_total|pluralize }}</span>
+    </span>
+  </a>
+</li>

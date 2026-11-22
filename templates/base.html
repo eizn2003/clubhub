@@ -3,39 +3,69 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Student Clubs{% endblock %} | Student Clubs</title>
+  <meta name="theme-color" content="#f4f4f0">
+  <title>{% block title %}ClubHub{% endblock %} | ClubHub</title>
+  <link rel="preload" href="{% static 'fonts/bricolage-grotesque-latin-wght-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
 </head>
 <body>
+  {% include "partials/icons.html" %}
+  <a class="skip" href="#main">Skip to content</a>
   <header class="site-header">
+    {% with page=request.resolver_match.url_name %}
     <div class="container header-inner">
-      <a class="brand" href="{% url 'club_list' %}">Student Clubs</a>
-      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+      <a class="wordmark" href="{% url 'home' %}"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>ClubHub</a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav"><svg class="i" aria-hidden="true"><use href="#i-menu"/></svg>Menu</button>
       <nav id="site-nav" class="site-nav" aria-label="Main">
-        <a href="{% url 'club_list' %}"{% if request.resolver_match.url_name == 'club_list' %} aria-current="page"{% endif %}>Clubs</a>
-        <a href="{% url 'event_list' %}"{% if request.resolver_match.url_name == 'event_list' %} aria-current="page"{% endif %}>Events</a>
-        {% if user.is_authenticated %}
-          <a href="{% url 'dashboard' %}"{% if request.resolver_match.url_name == 'dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
-          <span class="nav-user">{{ user.display_name }}</span>
-          <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="nav-button">Log out</button></form>
-        {% else %}
-          <a href="{% url 'login' %}">Log in</a>
-          <a class="nav-cta" href="{% url 'register' %}">Create account</a>
-        {% endif %}
+        <div class="nav-links">
+          <a href="{% url 'club_list' %}"{% if page == 'club_list' or page == 'club_detail' or page == 'club_create' or page == 'club_edit' or page == 'club_members' %} aria-current="page"{% endif %}>Clubs</a>
+          <a href="{% url 'event_list' %}"{% if page == 'event_list' or page == 'event_detail' or page == 'event_create' or page == 'event_edit' %} aria-current="page"{% endif %}>Events</a>
+          {% if user.is_authenticated %}<a href="{% url 'dashboard' %}"{% if page == 'dashboard' %} aria-current="page"{% endif %}>Dashboard</a>{% endif %}
+        </div>
+        <div class="nav-account">
+          {% if user.is_authenticated %}
+            <span class="nav-user"><span class="avatar tile tile-{{ user.accent }}" aria-hidden="true">{{ user.initials }}</span>{{ user.display_name }}</span>
+            <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="link-button">Log out</button></form>
+          {% else %}
+            <a class="link-button" href="{% url 'login' %}">Log in</a>
+            <a class="btn btn-primary btn-small" href="{% url 'register' %}">Create account</a>
+          {% endif %}
+        </div>
       </nav>
     </div>
+    {% endwith %}
   </header>
 
-  <main class="container">
-    {% if messages %}
-      <div class="messages">
-        {% for message in messages %}<p class="message message-{{ message.level_tag }}" role="status">{{ message }}</p>{% endfor %}
-      </div>
-    {% endif %}
-    {% block content %}{% endblock %}
-  </main>
+  {% if messages %}
+  <div class="notices container" role="region" aria-label="Notifications">
+    {% for message in messages %}
+    <div class="notice notice-{{ message.level_tag }}" role="status">
+      <span class="notice-mark"><svg class="i" aria-hidden="true"><use href="#i-{% if message.level_tag == 'error' %}close{% else %}check{% endif %}"/></svg></span>
+      <p>{{ message }}</p>
+      <button type="button" class="notice-close" aria-label="Dismiss"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
 
-  <footer class="site-footer"><div class="container">Student Club and Event Manager</div></footer>
+  {% block main %}<main id="main" class="container page">{% block content %}{% endblock %}</main>{% endblock %}
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <a class="wordmark" href="{% url 'home' %}"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>ClubHub</a>
+      <nav aria-label="Footer"><a href="{% url 'club_list' %}">Clubs</a><a href="{% url 'event_list' %}">Events</a>{% if user.is_authenticated %}<a href="{% url 'dashboard' %}">Dashboard</a>{% else %}<a href="{% url 'register' %}">Create account</a>{% endif %}</nav>
+      <small>Student Club and Event Manager</small>
+    </div>
+  </footer>
+
+  <dialog class="confirm" id="confirm-dialog" aria-labelledby="confirm-title">
+    <div class="confirm-head"><h2 id="confirm-title">Please confirm</h2></div>
+    <div class="confirm-body"><p id="confirm-message"></p></div>
+    <div class="confirm-actions">
+      <button type="button" class="btn" data-dialog="cancel">Go back</button>
+      <button type="button" class="btn btn-primary" data-dialog="ok">Confirm</button>
+    </div>
+  </dialog>
   <script src="{% static 'js/app.js' %}"></script>
 </body>
 </html>

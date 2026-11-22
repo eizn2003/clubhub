@@ -2,34 +2,22 @@
 {% block title %}Clubs{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>Clubs</h1>
-  {% if user.is_authenticated and user.is_leader %}<a class="btn btn-primary" href="{% url 'club_create' %}">Create a club</a>{% endif %}
+  <div><h1>Clubs</h1><p class="meta">{{ clubs|length }} club{{ clubs|length|pluralize }}{% if q or category %} match your filters{% endif %}</p></div>
+  {% if user.is_authenticated and user.is_leader %}<a class="btn btn-primary" href="{% url 'club_create' %}"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Create a club</a>{% endif %}
 </div>
-<form method="get" class="filters">
-  <div class="field"><label for="q">Search</label><input id="q" type="search" name="q" value="{{ q }}" placeholder="Club name or topic"></div>
-  <div class="field"><label for="category">Category</label>
-    <select id="category" name="category">
-      <option value="">All categories</option>
-      {% for value, label in categories %}<option value="{{ value }}"{% if value == category %} selected{% endif %}>{{ label }}</option>{% endfor %}
-    </select>
-  </div>
-  <div class="field"><button class="btn" type="submit">Apply</button></div>
+<form method="get" class="search" role="search">
+  <label for="q"><span class="sr-only">Search clubs</span><svg class="i" aria-hidden="true"><use href="#i-search"/></svg></label>
+  <input id="q" type="search" name="q" value="{{ q }}" placeholder="Search by name or topic">
+  {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
+  <button type="submit">Search</button>
 </form>
+<nav class="chips" aria-label="Filter by category">
+  <a class="chip" href="{% url 'club_list' %}{% if q %}?q={{ q|urlencode }}{% endif %}"{% if not category %} aria-current="true"{% endif %}>All</a>
+  {% for value, label in categories %}<a class="chip" href="?category={{ value }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}"{% if value == category %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
 {% if clubs %}
-  <ul class="card-list">
-    {% for club in clubs %}
-      <li class="card">
-        <h2><a href="{{ club.get_absolute_url }}">{{ club.name }}</a></h2>
-        <p class="meta">{{ club.get_category_display }}. Led by {{ club.leader.display_name }}.</p>
-        <p>{{ club.description|truncatewords:28 }}</p>
-        <p class="meta">{{ club.members_total }} member{{ club.members_total|pluralize }}</p>
-      </li>
-    {% endfor %}
-  </ul>
+  <ul class="posters">{% for club in clubs %}{% include "partials/club_poster.html" %}{% endfor %}</ul>
 {% else %}
-  <div class="empty">
-    <p>No clubs match your search.</p>
-    {% if user.is_authenticated and user.is_leader %}<a class="btn btn-primary" href="{% url 'club_create' %}">Create the first club</a>{% endif %}
-  </div>
+  {% include "partials/empty.html" with title="No clubs match" text="Try a different word or clear the category filter." action_url=request.path action_label="Clear filters" %}
 {% endif %}
 {% endblock %}

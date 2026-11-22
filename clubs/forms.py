@@ -42,7 +42,7 @@ class EventForm(forms.ModelForm):
 
     class Meta:
         model = Event
-        fields = ("title", "starts_at", "venue", "capacity", "description")
+        fields = ("title", "venue", "starts_at", "capacity", "description")
         widgets = {"description": forms.Textarea(attrs={"rows": 5})}
 
     def clean_starts_at(self):

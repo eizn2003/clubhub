@@ -4,7 +4,8 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
-    path("", views.club_list, name="club_list"),
+    path("", views.home, name="home"),
+    path("clubs/", views.club_list, name="club_list"),
     path("dashboard/", views.dashboard, name="dashboard"),
     path("register/", views.register, name="register"),
     path("login/", auth_views.LoginView.as_view(), name="login"),

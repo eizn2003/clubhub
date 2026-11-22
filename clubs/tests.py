@@ -166,3 +166,87 @@ class PageSmokeTests(TestCase):
         values = re.findall(r"border-radius\s*:\s*([^;}]+)", css)
         self.assertTrue(values)
         self.assertTrue(all(v.strip().startswith("0") for v in values))
+
+
+class RedesignTests(TestCase):
+    def setUp(self):
+        self.leader = make_user("leader", User.LEADER)
+        self.club = Club.objects.create(name="Photo Walk", description="Weekend shoots", leader=self.leader)
+
+    def test_home_shows_real_events_and_stats(self):
+        Event.objects.create(club=self.club, title="Sunrise shoot", description="d", venue="Lake", capacity=10,
+                             starts_at=timezone.now() + timedelta(days=2))
+        response = self.client.get(reverse("home"))
+        self.assertContains(response, "Sunrise shoot")
+        self.assertContains(response, "Photo Walk")
+        self.assertEqual(response.context["stats"], {"clubs": 1, "members": 0, "events": 1})
+        self.assertEqual(len(response.context["board_fill"]), 2)
+
+    def test_home_empty_state(self):
+        Club.objects.all().delete()
+        response = self.client.get(reverse("home"))
+        self.assertContains(response, "No events scheduled")
+        self.assertEqual(len(response.context["board_fill"]), 3)
+
+    def test_event_list_groups_by_month_and_shows_places_left(self):
+        Event.objects.create(club=self.club, title="Gallery night", description="d", venue="Hall", capacity=4,
+                             starts_at=timezone.now() + timedelta(days=1))
+        response = self.client.get(reverse("event_list"))
+        self.assertContains(response, "4 places left")
+        self.assertContains(response, 'class="month"')
+
+    def test_leader_dashboard_flags_pending_requests(self):
+        Membership.objects.create(user=make_user("student"), club=self.club)
+        self.client.force_login(self.leader)
+        response = self.client.get(reverse("dashboard"))
+        pending = [s for s in response.context["stats"] if s["label"] == "Requests to review"][0]
+        self.assertEqual(pending["value"], 1)
+        self.assertTrue(pending["alert"])
+
+    def test_student_dashboard_counts(self):
+        student = make_user("student")
+        event = Event.objects.create(club=self.club, title="Talk", description="d", venue="Hall",
+                                     starts_at=timezone.now() + timedelta(days=1))
+        Membership.objects.create(user=student, club=self.club, status=Membership.APPROVED)
+        RSVP.objects.create(user=student, event=event)
+        self.client.force_login(student)
+        stats = {s["label"]: s["value"] for s in self.client.get(reverse("dashboard")).context["stats"]}
+        self.assertEqual(stats, {"Clubs joined": 1, "Requests waiting": 0, "Events registered": 1})
+
+    def test_destructive_actions_use_confirm_dialog_attributes(self):
+        event = Event.objects.create(club=self.club, title="Talk", description="d", venue="Hall",
+                                     starts_at=timezone.now() + timedelta(days=1))
+        self.client.force_login(self.leader)
+        self.assertContains(self.client.get(event.get_absolute_url()), "data-confirm-title")
+
+    def test_not_found_page_is_styled(self):
+        response = self.client.get("/definitely-missing/")
+        self.assertContains(response, "This page is not on the board", status_code=404)
+
+    def test_identity_helpers(self):
+        user = make_user("amina")
+        self.assertEqual(user.initials, "AT")
+        self.assertIn(self.club.accent, range(5))
+        self.assertEqual(self.club.initial, "P")
+
+
+class StaticServingTests(TestCase):
+    def test_stylesheet_and_fonts_are_served_when_debug_is_off(self):
+        import importlib
+
+        import config.urls
+        from django.test import override_settings
+        from django.urls import clear_url_caches
+
+        try:
+            with override_settings(DEBUG=False):
+                importlib.reload(config.urls)
+                clear_url_caches()
+                css = self.client.get("/static/css/app.css")
+                self.assertEqual(css.status_code, 200)
+                self.assertIn("text/css", css["Content-Type"])
+                font = self.client.get("/static/fonts/public-sans-latin-wght-normal.woff2")
+                self.assertEqual(font.status_code, 200)
+        finally:
+            importlib.reload(config.urls)
+            clear_url_caches()

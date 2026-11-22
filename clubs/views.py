@@ -17,11 +17,44 @@ def _led_club_or_404(request, pk):
     return get_object_or_404(Club, pk=pk, leader=request.user)
 
 
+def _with_counts(events):
+    """Annotate events with registration totals so templates need no per-event queries."""
+    return events.select_related("club").annotate(rsvp_total=Count("rsvps"))
+
+
 def _leader_only(request):
     if not request.user.is_leader:
         messages.error(request, "Only club leaders can do that.")
         return False
     return True
+
+
+# --- Landing ----------------------------------------------------------------
+def home(request):
+    base = Event.objects.filter(starts_at__gte=timezone.now(), is_cancelled=False)
+    upcoming = list(_with_counts(base)[:5])
+    board = upcoming[:3]
+    clubs = (
+        Club.objects.select_related("leader")
+        .annotate(members_total=Count("memberships", filter=Q(memberships__status=Membership.APPROVED)))
+        .order_by("-members_total", "name")[:6]
+    )
+    stats = {
+        "clubs": Club.objects.count(),
+        "members": Membership.objects.filter(status=Membership.APPROVED).count(),
+        "events": base.count(),
+    }
+    return render(
+        request,
+        "clubs/home.html",
+        {
+            "upcoming": upcoming,
+            "board": board,
+            "board_fill": [(len(board) + i) % 5 for i in range(3 - len(board))],
+            "clubs": clubs,
+            "stats": stats,
+        },
+    )
 
 
 # --- Accounts ---------------------------------------------------------------
@@ -41,20 +74,36 @@ def register(request):
 def dashboard(request):
     now = timezone.now()
     memberships = request.user.memberships.select_related("club")
-    rsvps = (
-        request.user.rsvps.select_related("event__club")
-        .filter(event__starts_at__gte=now, event__is_cancelled=False)
-        .order_by("event__starts_at")
+    registered = _with_counts(
+        Event.objects.filter(pk__in=request.user.rsvps.values("event"), starts_at__gte=now, is_cancelled=False)
     )
-    led_clubs = request.user.led_clubs.annotate(
-        pending_total=Count("memberships", filter=Q(memberships__status=Membership.PENDING)),
-        members_total=Count("memberships", filter=Q(memberships__status=Membership.APPROVED)),
+    led_clubs = list(
+        request.user.led_clubs.annotate(
+            pending_total=Count("memberships", filter=Q(memberships__status=Membership.PENDING)),
+            members_total=Count("memberships", filter=Q(memberships__status=Membership.APPROVED)),
+        )
     )
-    led_events = Event.objects.filter(club__leader=request.user, starts_at__gte=now, is_cancelled=False).select_related("club")
+    led_events = _with_counts(Event.objects.filter(club__leader=request.user, starts_at__gte=now, is_cancelled=False))
+    joined = sum(1 for m in memberships if m.status == Membership.APPROVED)
+    waiting = sum(1 for m in memberships if m.status == Membership.PENDING)
+    if request.user.is_leader:
+        pending_total = sum(c.pending_total for c in led_clubs)
+        stats = [
+            {"value": len(led_clubs), "label": "Clubs you lead"},
+            {"value": sum(c.members_total for c in led_clubs), "label": "Members across your clubs"},
+            {"value": pending_total, "label": "Requests to review", "alert": pending_total > 0},
+            {"value": len(led_events), "label": "Upcoming events"},
+        ]
+    else:
+        stats = [
+            {"value": joined, "label": "Clubs joined"},
+            {"value": waiting, "label": "Requests waiting"},
+            {"value": len(registered), "label": "Events registered"},
+        ]
     return render(
         request,
         "clubs/dashboard.html",
-        {"memberships": memberships, "rsvps": rsvps, "led_clubs": led_clubs, "led_events": led_events},
+        {"memberships": memberships, "registered": registered, "led_clubs": led_clubs, "led_events": led_events, "stats": stats},
     )
 
 
@@ -81,7 +130,9 @@ def club_detail(request, pk):
     membership = None
     if request.user.is_authenticated:
         membership = Membership.objects.filter(user=request.user, club=club).first()
-    events = club.events.filter(starts_at__gte=timezone.now(), is_cancelled=False)
+    events = _with_counts(club.events.filter(starts_at__gte=timezone.now(), is_cancelled=False))
+    is_club_leader = request.user.is_authenticated and club.leader_id == request.user.id
+    pending_count = club.memberships.filter(status=Membership.PENDING).count() if is_club_leader else 0
     return render(
         request,
         "clubs/club_detail.html",
@@ -89,7 +140,8 @@ def club_detail(request, pk):
             "club": club,
             "membership": membership,
             "events": events,
-            "is_club_leader": request.user.is_authenticated and club.leader_id == request.user.id,
+            "is_club_leader": is_club_leader,
+            "pending_count": pending_count,
         },
     )
 
@@ -183,12 +235,12 @@ def membership_action(request, pk, membership_id, action):
 
 # --- Events -----------------------------------------------------------------
 def event_list(request):
-    events = Event.objects.select_related("club").filter(starts_at__gte=timezone.now(), is_cancelled=False)
+    events = _with_counts(Event.objects.filter(starts_at__gte=timezone.now(), is_cancelled=False))
     return render(request, "clubs/event_list.html", {"events": events})
 
 
 def event_detail(request, pk):
-    event = get_object_or_404(Event.objects.select_related("club__leader"), pk=pk)
+    event = get_object_or_404(Event.objects.select_related("club__leader").annotate(rsvp_total=Count("rsvps")), pk=pk)
     is_club_leader = request.user.is_authenticated and event.club.leader_id == request.user.id
     has_rsvp = request.user.is_authenticated and event.rsvps.filter(user=request.user).exists()
     can_rsvp = (

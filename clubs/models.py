@@ -5,6 +5,9 @@ from django.urls import reverse
 from django.utils import timezone
 
 
+ACCENT_COUNT = 5  # number of colour identities used by tiles in the UI
+
+
 class User(AbstractUser):
     STUDENT = "student"
     LEADER = "leader"
@@ -19,6 +22,15 @@ class User(AbstractUser):
     @property
     def display_name(self):
         return self.get_full_name() or self.username
+
+    @property
+    def initials(self):
+        parts = [self.first_name[:1], self.last_name[:1]]
+        return ("".join(parts) or self.username[:2]).upper()
+
+    @property
+    def accent(self):
+        return (self.pk or 0) % ACCENT_COUNT
 
 
 class Club(models.Model):
@@ -50,6 +62,14 @@ class Club(models.Model):
     @property
     def member_count(self):
         return self.memberships.filter(status=Membership.APPROVED).count()
+
+    @property
+    def accent(self):
+        return (self.pk or 0) % ACCENT_COUNT
+
+    @property
+    def initial(self):
+        return self.name[:1].upper()
 
 
 class Membership(models.Model):
@@ -95,7 +115,16 @@ class Event(models.Model):
 
     @property
     def attendee_count(self):
+        # Lists annotate rsvp_total to avoid one query per event.
+        if hasattr(self, "rsvp_total"):
+            return self.rsvp_total
         return self.rsvps.count()
+
+    @property
+    def fill_percent(self):
+        if not self.capacity:
+            return 0
+        return min(100, round(self.attendee_count * 100 / self.capacity))
 
     @property
     def is_full(self):

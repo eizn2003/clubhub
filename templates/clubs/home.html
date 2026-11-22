@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Find your club{% endblock %}
+{% block main %}
+<main id="main">
+  <section class="container hero">
+    <div>
+      <h1><span>Find your club.</span> <span>Fill your calendar.</span></h1>
+      <p class="lede">ClubHub is where students discover clubs worth joining and events worth turning up to, and where club leaders run both without chasing anyone on a group chat.</p>
+      <div class="actions">
+        <a class="btn btn-primary btn-large" href="{% url 'club_list' %}">Browse clubs</a>
+        {% if user.is_authenticated %}<a class="btn btn-large" href="{% url 'dashboard' %}">Open your dashboard</a>{% else %}<a class="btn btn-large" href="{% url 'register' %}">Create an account</a>{% endif %}
+      </div>
+      <dl class="stats">
+        <div><dt>club{{ stats.clubs|pluralize }}</dt><dd>{{ stats.clubs }}</dd></div>
+        <div><dt>active member{{ stats.members|pluralize }}</dt><dd>{{ stats.members }}</dd></div>
+        <div><dt>upcoming event{{ stats.events|pluralize }}</dt><dd>{{ stats.events }}</dd></div>
+      </dl>
+    </div>
+    <div class="board" aria-label="Next events on campus">
+      {% for event in board %}
+        <a class="board-tile tile tile-{{ event.club.accent }}" href="{{ event.get_absolute_url }}">
+          <span class="bt-date"><b>{{ event.starts_at|date:"j" }}</b><span>{% if forloop.first %}{{ event.starts_at|date:"F" }}{% else %}{{ event.starts_at|date:"M" }}{% endif %}</span></span>
+          <span><span class="bt-title">{{ event.title }}</span><span class="bt-club">{{ event.club.name }}, {{ event.starts_at|date:"H:i" }}</span></span>
+        </a>
+      {% endfor %}
+      {% for accent in board_fill %}<span class="board-tile board-fill tile tile-{{ accent }}" aria-hidden="true"></span>{% endfor %}
+      {% if not board %}<p class="board-note">Nothing is scheduled yet. The next event a club posts will land here first.</p>{% endif %}
+    </div>
+  </section>
+
+  <section class="band band-white">
+    <div class="container">
+      <div class="section-head"><h2>Coming up</h2>{% if upcoming %}<a href="{% url 'event_list' %}">See every event</a>{% endif %}</div>
+      {% if upcoming %}{% include "partials/event_stubs.html" with events=upcoming show_club=True %}
+      {% else %}{% include "partials/empty.html" with title="No events scheduled" text="Club leaders can post an event in a minute. It will show up here for everyone." %}{% endif %}
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="container">
+      <div class="section-head"><h2>Clubs to explore</h2>{% if clubs %}<a href="{% url 'club_list' %}">See every club</a>{% endif %}</div>
+      {% if clubs %}<ul class="posters">{% for club in clubs %}{% include "partials/club_poster.html" %}{% endfor %}</ul>
+      {% elif user.is_leader %}{% url 'club_create' as club_create_url %}{% include "partials/empty.html" with title="No clubs yet" text="Be the first to start one and others can find it here." action_url=club_create_url action_label="Create a club" %}
+      {% else %}{% include "partials/empty.html" with title="No clubs yet" text="Clubs created by leaders will appear here." %}{% endif %}
+    </div>
+  </section>
+
+  <section class="band band-white">
+    <div class="container">
+      <div class="section-head"><h2>How it works</h2></div>
+      <ol class="steps">
+        <li><h3>Find a club</h3><p>Search by name or filter by category. Every club page shows who leads it and what is coming up.</p></li>
+        <li><h3>Ask to join</h3><p>Send a request in one click. The club leader reviews it and you see the answer on your dashboard.</p></li>
+        <li><h3>Show up</h3><p>Reserve your place at an event. Places are counted live, so you always know if there is room.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  {% if not user.is_authenticated or user.is_leader %}
+  <section class="band">
+    <div class="container">
+      <div class="cta tile tile-0">
+        <div>
+          <h2>Run a club? Put it on the board.</h2>
+          <p>Create your club, approve members and post events with a place limit. Everything you need, nothing you have to learn.</p>
+        </div>
+        {% if user.is_authenticated %}<a class="btn btn-sun btn-large" href="{% url 'club_create' %}">Create a club</a>
+        {% else %}<a class="btn btn-sun btn-large" href="{% url 'register' %}">Create a leader account</a>{% endif %}
+      </div>
+    </div>
+  </section>
+  {% endif %}
+</main>
+{% endblock %}
