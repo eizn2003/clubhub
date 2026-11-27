@@ -42,7 +42,7 @@ def _attachment(item):
 class BrevoEmailBackend(BaseEmailBackend):
     def __init__(self, fail_silently=False, **kwargs):
         super().__init__(fail_silently=fail_silently, **kwargs)
-        self.api_key = settings.BREVO_API_KEY
+        self.api_key = settings.BREVO_API_KEY.strip()
         self.timeout = getattr(settings, "EMAIL_TIMEOUT", None) or 10
 
     def payload(self, message):
@@ -71,6 +71,8 @@ class BrevoEmailBackend(BaseEmailBackend):
         return data
 
     def _send(self, message):
+        if "\r" in self.api_key or "\n" in self.api_key:
+            raise BrevoAPIError(0, "BREVO_API_KEY contains an embedded newline; check its configured value.")
         request = urllib.request.Request(
             API_URL,
             data=json.dumps(self.payload(message)).encode("utf-8"),

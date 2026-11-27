@@ -73,6 +73,21 @@ class BrevoBackendTests(TestCase):
         self.assertEqual(caught.exception.status, 401)
         self.assertIn("Key not found", str(caught.exception))
 
+    def test_api_key_outer_whitespace_is_trimmed(self):
+        with override_settings(BREVO_API_KEY=" xkeysib-test\n"), \
+                mock.patch("urllib.request.urlopen", return_value=fake_response()) as urlopen:
+            self.assertEqual(mailer.build("a@example.com", "Hi", heading="Hi").send(), 1)
+        self.assertEqual(urlopen.call_args.args[0].get_header("Api-key"), "xkeysib-test")
+
+    def test_embedded_api_key_newline_is_rejected_without_exposing_key(self):
+        secret = "xkeysib-private\nvalue"
+        with override_settings(BREVO_API_KEY=secret), mock.patch("urllib.request.urlopen") as urlopen:
+            with self.assertRaises(BrevoAPIError) as caught:
+                mailer.build("a@example.com", "Hi", heading="Hi").send()
+        self.assertIn("embedded newline", str(caught.exception))
+        self.assertNotIn(secret, str(caught.exception))
+        urlopen.assert_not_called()
+
     def test_failures_never_break_a_user_action(self):
         with mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError("offline")):
             with self.assertLogs("clubs.mailer", "ERROR"):

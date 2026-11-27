@@ -395,7 +395,7 @@ Both remember that an event or user was processed, so repeated runs do not resen
 
 **The confirmation code never arrives.** Check spam. In local mode the code is printed in the terminal, not emailed. With Supabase, confirm custom SMTP is enabled and saved (the built-in sender only reaches your team), and that the template contains `{{ .Token }}`. If Gmail rejects the login, use the App Password with no spaces, your full Gmail address as the username, and keep 2-Step Verification on.
 
-**Django-generated email does not arrive through Brevo.** Check the app server logs for `Email delivery failed` and the Brevo API response. An IP authorization error means the key/account restriction does not include the app's public outbound IP; `0.0.0.0` is not a wildcard. Also check that `BREVO_API_KEY` is a real Brevo v3 API key and that `DEFAULT_FROM_EMAIL` uses a verified sender. Brevo API configuration does not affect OTPs sent by Supabase Auth.
+**Django-generated email does not arrive through Brevo.** Check the app server logs for `Email delivery failed` and the Brevo API response. An IP authorization error means the key/account restriction does not include the app's public outbound IP; `0.0.0.0` is not a wildcard. Also check that `BREVO_API_KEY` is a real Brevo v3 API key and that `DEFAULT_FROM_EMAIL` uses a verified sender. Surrounding whitespace on the API key is trimmed, but embedded line breaks are rejected. If logs contain an API key, rotate it in Brevo immediately. Brevo API configuration does not affect OTPs sent by Supabase Auth.
 
 **The code says it has expired.** Codes last 5 minutes. Use "Send a new code" on the confirmation page.
 

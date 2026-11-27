@@ -107,7 +107,7 @@ OTP_MAX_ATTEMPTS = 5  # wrong guesses allowed per code
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 _smtp_ready = bool(EMAIL_HOST_PASSWORD) and not EMAIL_HOST_PASSWORD.startswith("your-")
 # Brevo (HTTPS API) wins when its key is set: it works on hosts that block SMTP ports.
-BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "")
+BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "").strip()
 _brevo_ready = bool(BREVO_API_KEY) and not BREVO_API_KEY.startswith("your-")
 if _brevo_ready:
     EMAIL_BACKEND = "clubs.brevo_backend.BrevoEmailBackend"
