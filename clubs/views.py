@@ -130,7 +130,14 @@ def club_detail(request, pk):
         membership = Membership.objects.filter(user=request.user, club=club).first()
     events = _with_counts(club.events.filter(starts_at__gte=timezone.now(), is_cancelled=False))
     is_club_leader = request.user.is_authenticated and club.leader_id == request.user.id
-    pending_count = club.memberships.filter(status=Membership.PENDING).count() if is_club_leader else 0
+    review_count = (
+        club.memberships.filter(
+            Q(status=Membership.PENDING)
+            | Q(status=Membership.APPROVED, leave_requested_at__isnull=False)
+        ).count()
+        if is_club_leader
+        else 0
+    )
     return render(
         request,
         "clubs/club_detail.html",
@@ -139,7 +146,7 @@ def club_detail(request, pk):
             "membership": membership,
             "events": events,
             "is_club_leader": is_club_leader,
-            "pending_count": pending_count,
+            "review_count": review_count,
         },
     )
 

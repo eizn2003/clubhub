@@ -26,7 +26,7 @@
           <div class="actions">
           {% if is_club_leader %}
             <a class="btn btn-primary" href="{% url 'event_create' club.pk %}"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Create event</a>
-            <a class="btn" href="{% url 'club_members' club.pk %}">Manage members{% if pending_count %} <span class="badge badge-sun">{{ pending_count }} new</span>{% endif %}</a>
+            <a class="btn" href="{% url 'club_members' club.pk %}">Manage members{% if review_count %} <span class="badge badge-sun">{{ review_count }} new</span>{% endif %}</a>
             <a class="btn" href="{% url 'club_edit' club.pk %}">Edit club</a>
           {% elif user.is_authenticated %}
             {% if membership.status == "approved" and membership.wants_to_leave %}

@@ -219,6 +219,32 @@ class LeaveRequestTests(TestCase):
         self.assertFalse(Membership.objects.filter(pk=self.membership.pk).exists())
         self.assertIn("approved", mail.outbox[-1].body)
 
+    def test_leader_can_review_leave_requests_from_member_list(self):
+        self.membership.leave_requested_at = timezone.now()
+        self.membership.leave_reason = "Exams"
+        self.membership.save()
+        self.client.force_login(self.leader)
+
+        response = self.client.get(reverse("club_members", args=[self.club.pk]))
+
+        self.assertContains(response, "Leave requests")
+        self.assertContains(response, "Exams")
+        self.assertContains(response, "Let them leave")
+        self.assertContains(response, "Keep member")
+        self.assertContains(response, reverse("membership_action", args=[self.club.pk, self.membership.pk, "approve-leave"]))
+        self.assertContains(response, reverse("membership_action", args=[self.club.pk, self.membership.pk, "decline-leave"]))
+        self.assertNotContains(response, reverse("membership_action", args=[self.club.pk, self.membership.pk, "remove"]))
+
+    def test_club_detail_counts_leave_requests_for_leader_review_badge(self):
+        self.membership.leave_requested_at = timezone.now()
+        self.membership.save()
+        Membership.objects.create(user=make_user("pending"), club=self.club)
+        self.client.force_login(self.leader)
+
+        response = self.client.get(self.club.get_absolute_url())
+
+        self.assertContains(response, "2 new")
+
     def test_only_the_club_leader_decides(self):
         self.client.force_login(make_user("other", User.LEADER))
         response = self.client.post(reverse("membership_action", args=[self.club.pk, self.membership.pk, "approve-leave"]))

@@ -46,7 +46,7 @@
     <li class="row">
       <span class="avatar tile tile-{{ m.user.accent }}" aria-hidden="true">{{ m.user.initials }}</span>
       <div class="row-main"><strong>{{ m.user.display_name }}{% if m.wants_to_leave %} <span class="badge badge-sun">Leave requested</span>{% endif %}</strong><p class="meta">{{ m.user.email }}, joined {{ m.created_at|date:"j M Y" }}</p></div>
-      <div class="row-actions"><form method="post" action="{% url 'membership_action' club.pk m.pk 'remove' %}" data-confirm="{{ m.user.display_name }} will lose access to this club's member list." data-confirm-title="Remove this member?">{% csrf_token %}<button class="btn btn-small" type="submit">Remove</button></form></div>
+      {% if not m.wants_to_leave %}<div class="row-actions"><form method="post" action="{% url 'membership_action' club.pk m.pk 'remove' %}" data-confirm="{{ m.user.display_name }} will lose access to this club's member list." data-confirm-title="Remove this member?">{% csrf_token %}<button class="btn btn-small" type="submit">Remove</button></form></div>{% endif %}
     </li>
     {% endfor %}
   </ul>
