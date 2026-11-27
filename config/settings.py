@@ -106,7 +106,16 @@ OTP_MAX_ATTEMPTS = 5  # wrong guesses allowed per code
 # Without a real password, emails are printed to the console instead of being sent.
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 _smtp_ready = bool(EMAIL_HOST_PASSWORD) and not EMAIL_HOST_PASSWORD.startswith("your-")
-EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend" if _smtp_ready else "django.core.mail.backends.console.EmailBackend"
+# Brevo (HTTPS API) wins when its key is set: it works on hosts that block SMTP ports.
+BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "")
+_brevo_ready = bool(BREVO_API_KEY) and not BREVO_API_KEY.startswith("your-")
+if _brevo_ready:
+    EMAIL_BACKEND = "clubs.brevo_backend.BrevoEmailBackend"
+elif _smtp_ready:
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+EMAIL_TIMEOUT = 10  # seconds: a slow or blocked mail server can never freeze a page
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.example.com")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
