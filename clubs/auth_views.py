@@ -1,4 +1,6 @@
 """Registration with email confirmation, onboarding, profile and Google sign-in."""
+from urllib.parse import urljoin
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
@@ -165,7 +167,7 @@ def google_start(request):
         return redirect("login")
     verifier, challenge = supabase.new_pkce_pair()
     request.session["google_verifier"] = verifier
-    callback = settings.SITE_URL.rstrip("/") + reverse("google_callback")
+    callback = urljoin(settings.SITE_URL.rstrip("/") + "/", reverse("google_callback"))
     return redirect(supabase.google_authorize_url(callback, challenge))
 
 
@@ -177,19 +179,41 @@ def google_callback(request):
         return redirect("login")
     try:
         info = supabase.exchange_code(code, verifier)
-    except supabase.SupabaseError:
-        messages.error(request, "Google sign-in did not complete. Please try again.")
+    except supabase.SupabaseError as error:
+        if error.status == 404:
+            messages.error(
+                request,
+                "The authentication service could not find the Google sign-in session. Please start again from "
+                "ClubHub. If this keeps happening, check the Supabase OAuth configuration.",
+            )
+        else:
+            messages.error(request, "Google sign-in could not be completed. Please try again.")
         return redirect("login")
     email = (info.get("email") or "").strip().lower()
     google_verified = bool(info.get("email_confirmed_at")) or bool((info.get("user_metadata") or {}).get("email_verified"))
-    user = User.objects.filter(email__iexact=email, email_verified=True, is_active=True).first() if email else None
-    if not google_verified or not email.endswith(("@gmail.com", "@googlemail.com")):
+    if not google_verified:
+        messages.error(request, "Google did not confirm this email address. Verify it with Google, then try again.")
+    elif not email.endswith(("@gmail.com", "@googlemail.com")):
         messages.error(request, GMAIL_ONLY_HINT)
-    elif user is None:
-        messages.error(request, f"No ClubHub account uses {email}. Create an account first, then you can sign in with Google.")
     else:
-        login(request, user)
-        return redirect("dashboard" if user.onboarded else "welcome")
+        user = User.objects.filter(email__iexact=email).first()
+        if user is None:
+            messages.error(
+                request,
+                f"There is no ClubHub account registered with {email}. Create a ClubHub account using this Gmail "
+                "address and confirm it before signing in with Google. Google sign-in does not create ClubHub accounts.",
+            )
+        elif not user.email_verified:
+            messages.error(
+                request,
+                f"The ClubHub account for {email} has not confirmed its email yet. Sign in with your password "
+                "and enter the confirmation code first, then try Google sign-in again.",
+            )
+        elif not user.is_active:
+            messages.error(request, f"The ClubHub account for {email} is inactive. Contact the ClubHub team for help.")
+        else:
+            login(request, user)
+            return redirect("dashboard" if user.onboarded else "welcome")
     return redirect("login")
 
 

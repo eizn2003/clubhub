@@ -103,11 +103,11 @@ A "Forgot your password?" link sends a single-use reset link by email, using Dja
 
 Email is how ClubHub reaches people when they are not looking at the site. It comes in two kinds.
 
-**Always sent** (they confirm or answer something you did yourself):
+**Transactional messages** (sent regardless of notification preferences; delivery still depends on the configured provider):
 
 | Email | Sent to |
 |---|---|
-| Confirmation code | Someone registering or changing their email |
+| Confirmation code | Someone registering or changing their email; sent by Supabase Auth when configured, otherwise by Django's email backend |
 | Welcome (with suggested clubs) | A new user after the preferences step |
 | Join request sent | The student, as a receipt |
 | New join request | The club leader |
@@ -119,19 +119,19 @@ Email is how ClubHub reaches people when they are not looking at the site. It co
 | Password reset | The account owner |
 | Account permanently deleted | The deleted account's email address |
 
-**Sent only if the user wants them** (they follow the preferences, and each links to the profile page to switch it off):
+**Preference-controlled mail**:
 
 | Email | Sent to |
 |---|---|
-| New event | Club members, plus people whose interests include the club's category |
-| Event reminder, the day before | People registered for the event |
-| Club suggestions, weekly | People whose interests match clubs they have not joined |
+| New event | Active, verified members who enabled event emails, plus opted-in users whose interests include the club's category |
+| Event reminder, within 24 hours | Active, verified registrants who enabled reminders |
+| Club suggestions, weekly | Active, verified, onboarded users who enabled suggestions and have matching clubs they have not joined |
 
-*Why:* codes and confirmations are part of the action itself, so they always send. Announcements and suggestions are optional, so users control them. The calendar file on registration emails lets people add the event to their phone in one tap.
+*Why:* codes and confirmations are part of the action itself, so the app attempts delivery regardless of notification preferences. Announcements and suggestions are optional, so users control them. The calendar file on registration emails lets people add the event to their phone in one tap. Delivery failures for Django-generated messages are logged; they do not undo the action that triggered the email.
 
 ### The look of the product
 
-ClubHub looks like a **campus noticeboard**: flat colour blocks, thick ink rules, big date numerals, and a geometric pattern that gives each club its own colour identity automatically. The interface uses perfectly square corners everywhere, with zero border radius, as a strict design rule. It is responsive from phone to desktop, with considered empty states, confirmation dialogs for destructive actions, loading states on buttons, and styled error pages.
+ClubHub looks like a **campus noticeboard**: flat colour blocks, thick ink rules, big date numerals, and a geometric pattern that gives each club its own colour identity automatically. The interface is responsive from phone to desktop, with considered empty states, confirmation dialogs for destructive actions, loading states on buttons, and styled error pages.
 
 *Why:* a platform people are proud to use gets used. The design is meant to feel like a distinct place rather than a generic form app.
 
@@ -139,17 +139,17 @@ ClubHub looks like a **campus noticeboard**: flat colour blocks, thick ink rules
 
 ### The stack
 
-ClubHub uses a deliberately small stack: **Django**, **Supabase**, **Django templates**, **HTML**, **CSS** and **vanilla JavaScript**. There is no frontend framework, no build step, and no email service SDK. The only Python packages are Django and a PostgreSQL driver. Fonts are bundled with the project (Bricolage Grotesque and Public Sans, both under the SIL Open Font License; their licence files are in `static/fonts/`), so pages make no outside font requests.
+ClubHub uses a deliberately small stack: **Django**, **Supabase**, **Django templates**, **HTML**, **CSS** and **vanilla JavaScript**. There is no frontend framework, no build step, and no email service SDK. Python dependencies are Django, a PostgreSQL driver, and Gunicorn for deployment; email and Supabase API calls use Python's standard library. Fonts are bundled with the project (Bricolage Grotesque and Public Sans, both under the SIL Open Font License; their licence files are in `static/fonts/`), so pages make no outside font requests.
 
 ### What Supabase does, and does not do
+
+**Email backend in this project:** Django-generated mail uses Brevo's HTTPS API whenever `BREVO_API_KEY` is a real key. SMTP is used only when Brevo is not configured and `EMAIL_HOST_PASSWORD` is real; without either, Django prints messages to the console. Supabase Auth OTP delivery is separate and uses the SMTP settings configured inside Supabase; the Brevo API key does not configure Supabase Auth.
 
 Supabase plays three roles:
 
 1. **Database.** Django talks to your Supabase Postgres database through its normal ORM. Supabase is the data backend; the data model is ordinary Django.
-2. **One-time codes.** Supabase Auth emails and checks the confirmation codes.
+2. **One-time codes.** When Supabase Auth is configured, it emails and checks confirmation codes. Otherwise, ClubHub generates and checks codes locally and sends them through Django's email backend.
 3. **Google sign-in.** Supabase Auth runs the Google OAuth round trip (with PKCE). Your Google client ID and secret live in Supabase, not in this project.
-
-Supabase does **not** have a general "send any email" feature. Its Auth service sends only login-style emails. So the notification emails (events, requests, suggestions and so on) are sent by Django's built-in mail framework over SMTP. Use the **same SMTP account** in Supabase and in this project so every email comes from one sender.
 
 ### Works without any keys
 
@@ -164,11 +164,11 @@ If you have not filled in real credentials, ClubHub still runs: it uses a local 
 | `Membership` | A user in a club: pending or approved, plus any leave request and its reason |
 | `Event` | Belongs to a club: venue, time, optional place limit, cancelled flag, reminder marker |
 | `RSVP` | A user registered for an event (unique per user and event) |
-| `OTPChallenge` | The active confirmation code for a user: attempts and age (its code is stored only as a keyed hash) |
+| `OTPChallenge` | The active confirmation challenge for a user: attempts and age (local mode stores the code as a keyed hash; Supabase mode delegates it to Supabase Auth) |
 
 ### Security in brief
 
-- Every change to data is a POST request protected by CSRF, and every leader action checks that the person leads that club.
+- User-initiated changes to data use POST requests protected by CSRF, and every leader action checks that the person leads that club.
 - Confirmation codes are single-use, expire in 5 minutes, and are limited to 5 attempts. In local mode a code is stored only as an HMAC.
 - Registering never opens a session. Only a confirmed code does.
 - Google sign-in uses PKCE, never creates accounts, requires a confirmed Gmail account, and requires Google to report the email as verified.
@@ -203,7 +203,7 @@ supabase/             enable_rls.sql, email_templates/otp.html
 
 - Python 3.10 or newer
 - A Supabase project (free tier is fine)
-- A Gmail account, for the SMTP sender (any SMTP provider works)
+- An email provider account only if you want to send real emails (Brevo API or any SMTP provider)
 - A Google Cloud project, only if you want Google sign-in
 
 You can start with none of the accounts and add them one at a time, because the app falls back to local mode.
@@ -224,7 +224,7 @@ python manage.py runserver
 
 Open http://127.0.0.1:8000. Registration codes and emails are printed in the terminal where `runserver` is running.
 
-Run the tests any time with `python manage.py test` (about 75 quick tests, no accounts needed).
+Run the tests any time with `python manage.py test` (90+ tests; no external accounts or live services are needed).
 
 ## 2. Connect the Supabase database
 
@@ -256,9 +256,9 @@ python manage.py showmigrations
 python manage.py migrate --plan
 ```
 
-For an existing database whose tables and columns already match this project's
-migrations, record the existing schema migrations as applied without running their
-SQL, then let Django run any remaining data migrations:
+For an existing database whose tables, columns, and constraints have been checked
+against this project's migrations, record the existing schema migrations as applied
+without running their SQL, then let Django run any remaining data migrations:
 
 ```bash
 python manage.py migrate --fake-initial
@@ -273,8 +273,8 @@ python manage.py showmigrations
 
 `--fake-initial` only checks for initial tables; it does not verify columns or
 constraints. The later `--fake` commands also only update Django's migration ledger,
-not the schema, so use them only after confirming the existing schema matches the
-migrations. The final `migrate` applies pending migrations normally. In particular,
+not the schema, so use them only after independently confirming all schema details
+match the migrations. The final `migrate` applies pending migrations normally. In particular,
 `clubs.0003_mark_existing_users` marks existing accounts as email-verified and
 onboarded; check this data migration before running it if the database contains
 accounts that still need confirmation or onboarding. If any schema check or migration
@@ -290,7 +290,20 @@ Open the Supabase **SQL editor**, paste the contents of `supabase/enable_rls.sql
 2. In Supabase, open **Authentication, Providers, Email** and set **Email OTP Expiration** to `300`.
 3. Open **Authentication, Emails, Templates**. Paste the contents of `supabase/email_templates/otp.html` into **both** "Confirm signup" and "Magic Link". New and existing addresses use different templates. Set the subject of both to `Your ClubHub code: {{ .Token }}`.
 
-## 4. Set up outgoing email (SMTP)
+## 4. Set up outgoing email (Brevo API or SMTP)
+
+For Django-generated mail, choose one of the following providers. Brevo takes priority if its key is configured; use SMTP only as the fallback.
+
+### Brevo API
+
+1. Create a Brevo v3 API key and set `BREVO_API_KEY` in `.env`. Do not use a Brevo SMTP key.
+2. Verify the sender address used by `DEFAULT_FROM_EMAIL` in Brevo.
+3. If IP restrictions are enabled for the key/account, allow the application's **public outbound IP address**. On a hosted app, use the egress IP reported by the host; it may differ from your computer and may change. Do not enter `0.0.0.0` as a wildcard: it is not an allow-all address for Brevo's API-key IP restrictions. Remove the restriction if appropriate, or allowlist the actual stable egress IP.
+4. Restart the app after changing environment variables.
+
+### SMTP fallback
+
+Leave `BREVO_API_KEY` empty or at its placeholder value.
 
 Supabase does not provide SMTP credentials. They come from an email provider. The quickest option is a Gmail App Password:
 
@@ -331,7 +344,11 @@ The Google button appears on the login page only when `SUPABASE_URL` and `SUPABA
 **In Supabase:**
 
 1. **Authentication, Providers, Google**: switch it on and paste the Client ID and secret.
-2. **Authentication, URL Configuration**: set **Site URL** to your `SITE_URL`, and add `<SITE_URL>/auth/google/callback/` to **Redirect URLs**. Use the same host you type in your browser (`127.0.0.1` and `localhost` count as different).
+2. Set the deployed app's `SITE_URL` environment variable to its public HTTPS origin (for example `https://clubhub.example.com`, with no path or trailing slash), then restart/redeploy the app. Do not rely on the localhost value in `.env.example` for production.
+3. **Authentication, URL Configuration**: set **Site URL** to the same production app origin and add the exact `<SITE_URL>/auth/google/callback/` URL to **Redirect URLs**. If the `redirect_to` URL sent by Django is not allowed, Supabase may fall back to its Site URL.
+4. Google Cloud's authorized redirect URI remains the Supabase callback (shown above), not the ClubHub app URL. Supabase handles the Google return, then redirects to ClubHub.
+
+Use the same host and scheme in all three places: deployed `SITE_URL`, Supabase Site URL/Redirect URLs, and the URL used to open the deployed app. `127.0.0.1`, `localhost`, and the production domain are different hosts.
 
 The client secret is a password. Never commit it or share it.
 
@@ -346,7 +363,7 @@ python manage.py send_event_reminders    # hourly: reminds registrants about eve
 python manage.py send_club_suggestions   # weekly: clubs matching a user's interests, at most one email a week per user
 ```
 
-Both are safe to run more often than needed, because they remember what they have already sent.
+Both remember that an event or user was processed, so repeated runs do not resend the same reminder or suggestion immediately. They record the attempt even if the email provider fails; delivery failures are logged and are not automatically retried.
 
 ## 7. Going live
 
@@ -368,7 +385,8 @@ Both are safe to run more often than needed, because they remember what they hav
 | `SITE_URL` | Public address, used in email links and the Google callback. |
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Turns on Supabase for codes and Google sign-in. |
 | `GOOGLE_LOGIN_ENABLED` | `True` to show the Google button (needs the two values above). |
-| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` | SMTP for notification emails. Without a real password, emails print to the console. |
+| `BREVO_API_KEY` | Optional Brevo v3 API key. When real, it takes priority for Django-generated email. |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` | SMTP fallback for Django-generated email when Brevo is not configured. Without a real password, emails print to the console. |
 | `DEFAULT_FROM_EMAIL` | The sender shown on every email. |
 
 ## Troubleshooting
@@ -376,6 +394,8 @@ Both are safe to run more often than needed, because they remember what they hav
 **Pages look like plain unstyled HTML.** The browser could not load `/static/css/app.css`. Open that address directly to check. Make sure you are running from the project folder, do a hard refresh (Ctrl+F5), and check `DJANGO_DEBUG` in `.env`.
 
 **The confirmation code never arrives.** Check spam. In local mode the code is printed in the terminal, not emailed. With Supabase, confirm custom SMTP is enabled and saved (the built-in sender only reaches your team), and that the template contains `{{ .Token }}`. If Gmail rejects the login, use the App Password with no spaces, your full Gmail address as the username, and keep 2-Step Verification on.
+
+**Django-generated email does not arrive through Brevo.** Check the app server logs for `Email delivery failed` and the Brevo API response. An IP authorization error means the key/account restriction does not include the app's public outbound IP; `0.0.0.0` is not a wildcard. Also check that `BREVO_API_KEY` is a real Brevo v3 API key and that `DEFAULT_FROM_EMAIL` uses a verified sender. Brevo API configuration does not affect OTPs sent by Supabase Auth.
 
 **The code says it has expired.** Codes last 5 minutes. Use "Send a new code" on the confirmation page.
 

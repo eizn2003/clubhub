@@ -1,5 +1,6 @@
 import re
 from datetime import timedelta
+from urllib.parse import parse_qs, urlparse
 from unittest import mock
 
 from django.core import mail
@@ -478,6 +479,22 @@ class GoogleLoginTests(TestCase):
         self.assertIn("code_challenge_method=s256", response["Location"])
         self.assertIn("google_verifier", self.client.session)
 
+    def test_start_uses_configured_public_site_url_for_callback(self):
+        site_url = "https://clubhub.example.com"
+        with override_settings(**SUPABASE, SITE_URL=site_url):
+            response = self.client.get(reverse("google_start"))
+
+        redirect_to = parse_qs(urlparse(response["Location"]).query)["redirect_to"][0]
+        self.assertEqual(redirect_to, f"{site_url}/auth/google/callback/")
+
+    def test_callback_path_is_rooted_even_if_site_url_contains_a_path(self):
+        site_url = "https://clubhub.example.com/login"
+        with override_settings(**SUPABASE, SITE_URL=site_url):
+            response = self.client.get(reverse("google_start"))
+
+        redirect_to = parse_qs(urlparse(response["Location"]).query)["redirect_to"][0]
+        self.assertEqual(redirect_to, "https://clubhub.example.com/auth/google/callback/")
+
     def test_start_is_refused_when_not_configured(self):
         self.assertRedirects(self.client.get(reverse("google_start")), reverse("login"))
 
@@ -491,9 +508,24 @@ class GoogleLoginTests(TestCase):
     def test_google_never_creates_accounts(self):
         self.start()
         response, _ = self.callback({"email": "stranger@gmail.com", "email_confirmed_at": "x"})
-        self.assertRedirects(response, reverse("login"))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse("login"))
         self.assertFalse(User.objects.filter(email="stranger@gmail.com").exists())
         self.assertNotIn("_auth_user_id", self.client.session)
+        login_page = self.client.get(response.url)
+        self.assertContains(login_page, "There is no ClubHub account registered with stranger@gmail.com")
+        self.assertContains(login_page, "Google sign-in does not create ClubHub accounts")
+
+    def test_google_login_explains_when_matching_clubhub_account_is_unconfirmed(self):
+        self.user.email_verified = False
+        self.user.save(update_fields=["email_verified"])
+        self.start()
+
+        response, _ = self.callback({"email": "gina@gmail.com", "email_confirmed_at": "x"})
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse("login"))
+        self.assertContains(self.client.get(response.url), "has not confirmed its email yet")
 
     def test_non_gmail_and_unconfirmed_accounts_are_refused(self):
         other = make_user("corp")
