@@ -39,12 +39,12 @@
           <div class="actions">
           {% if is_club_leader and not event.is_cancelled %}
             <a class="btn" href="{% url 'event_edit' event.pk %}">Edit event</a>
-            <form method="post" action="{% url 'event_cancel' event.pk %}" data-confirm="Registered attendees will see the event marked as cancelled. This cannot be undone." data-confirm-title="Cancel this event?">{% csrf_token %}<button class="btn btn-danger" type="submit">Cancel event</button></form>
+            <form method="post" action="{% url 'event_cancel' event.pk %}" data-confirm="Registered attendees will see the event marked as cancelled. This cannot be undone. Enter your password to confirm." data-confirm-title="Cancel this event?" data-password-confirm="true">{% csrf_token %}<button class="btn btn-danger" type="submit">Cancel event</button></form>
           {% elif event.is_cancelled %}
             <span class="badge badge-danger">This event was cancelled</span>
           {% elif has_rsvp %}
             <span class="badge badge-ok"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>You are registered</span>
-            <form method="post" action="{% url 'event_unrsvp' event.pk %}">{% csrf_token %}<button class="btn" type="submit">Cancel registration</button></form>
+            <form method="post" action="{% url 'event_unrsvp' event.pk %}" data-confirm="This will cancel your registration for {{ event.title }}. Enter your password to confirm." data-confirm-title="Cancel registration?" data-password-confirm="true">{% csrf_token %}<button class="btn" type="submit">Cancel registration</button></form>
           {% elif can_rsvp %}
             <form method="post" action="{% url 'event_rsvp' event.pk %}">{% csrf_token %}<button class="btn btn-primary btn-large" type="submit">Register for this event</button></form>
           {% elif event.is_full %}

@@ -64,7 +64,14 @@
 
   <dialog class="confirm" id="confirm-dialog" aria-labelledby="confirm-title">
     <div class="confirm-head"><h2 id="confirm-title">Please confirm</h2></div>
-    <div class="confirm-body"><p id="confirm-message"></p></div>
+    <div class="confirm-body">
+      <p id="confirm-message"></p>
+      <div id="confirm-password-field" class="field" hidden>
+        <label for="confirm-password">ClubHub password</label>
+        <input id="confirm-password" type="password" autocomplete="current-password">
+        <p id="confirm-password-error" class="error" hidden>Enter your password to continue.</p>
+      </div>
+    </div>
     <div class="confirm-actions">
       <button type="button" class="btn" data-dialog="cancel">Go back</button>
       <button type="button" class="btn btn-primary" data-dialog="ok">Confirm</button>

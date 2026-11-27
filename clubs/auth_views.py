@@ -12,9 +12,10 @@ from django.shortcuts import redirect, render, resolve_url
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from . import mailer, otp, services, supabase
-from .forms import AccountDeletionForm, OTPForm, PreferencesForm, ProfileForm, RegisterForm
+from . import account_actions, mailer, otp, services, supabase
+from .forms import AccountDeletionForm, OTPForm, PreferencesForm, ProfileForm, RegisterForm, RoleChangeForm
 from .models import Club, Membership, OTPChallenge, User
+from .security import password_confirmation_valid
 
 PENDING = "pending_user_id"
 GMAIL_ONLY_HINT = "Google sign-in works for Gmail addresses."
@@ -125,6 +126,8 @@ def verify_cancel(request):
     if subject is None:
         return redirect("login")
     user, purpose, _ = subject
+    if not password_confirmation_valid(request, user):
+        return redirect("verify")
     OTPChallenge.objects.filter(user=user, purpose=purpose).delete()
     if purpose == OTPChallenge.EMAIL_CHANGE:
         user.pending_email = ""
@@ -246,22 +249,35 @@ def profile(request):
     posted = request.POST if request.method == "POST" else None
     info = ProfileForm(posted if posted and "save_info" in posted else None, instance=user)
     prefs = PreferencesForm(posted if posted and "save_prefs" in posted else None, instance=user)
+    role_form = RoleChangeForm(user, posted if posted and "change_role" in posted else None)
     deletion = AccountDeletionForm(user, posted if posted and "delete_account" in posted else None)
     if posted and "delete_account" in posted:
-        if deletion.is_valid():
+        if deletion.is_valid() and password_confirmation_valid(request):
             email = user.email
-            with transaction.atomic():
-                for item in deletion.owned_clubs:
-                    club = item["club"]
-                    if item["field_name"]:
-                        new_leader = deletion.cleaned_data[item["field_name"]].user
-                        Club.objects.filter(pk=club.pk, leader=user).update(leader=new_leader)
-                    else:
-                        club.delete()
-                user.delete()
-                transaction.on_commit(lambda: mailer.account_deleted(email))
-            logout(request)
-            return redirect("home")
+            try:
+                with transaction.atomic():
+                    account_actions.transfer_or_delete_owned_clubs(user, deletion)
+                    user.delete()
+                    transaction.on_commit(lambda: mailer.account_deleted(email))
+            except ValueError as error:
+                messages.error(request, str(error))
+            else:
+                logout(request)
+                return redirect("home")
+    elif posted and "change_role" in posted:
+        if role_form.is_valid() and password_confirmation_valid(request):
+            new_role = role_form.cleaned_data["role"]
+            try:
+                with transaction.atomic():
+                    if new_role == User.STUDENT and user.led_clubs.exists():
+                        account_actions.transfer_or_delete_owned_clubs(user, role_form)
+                    user.role = new_role
+                    user.save(update_fields=["role"])
+            except ValueError as error:
+                messages.error(request, str(error))
+            else:
+                messages.success(request, "Your account role was updated.")
+                return redirect("profile")
     elif posted and "save_info" in posted and info.is_valid():
         old_email = User.objects.values_list("email", flat=True).get(pk=user.pk)
         new_email = info.cleaned_data["email"]
@@ -285,8 +301,11 @@ def profile(request):
     for item in deletion.owned_clubs:
         if item["field_name"]:
             item["field"] = deletion[item["field_name"]]
+    for item in role_form.owned_clubs:
+        if item["field_name"]:
+            item["field"] = role_form[item["field_name"]]
     return render(request, "clubs/profile.html", {
         "info": info, "prefs": prefs, "memberships": memberships,
-        "deletion": deletion,
+        "deletion": deletion, "role_form": role_form,
         "google_enabled": supabase.google_enabled(),
     })

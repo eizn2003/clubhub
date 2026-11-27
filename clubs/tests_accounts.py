@@ -175,6 +175,7 @@ class OnboardingAndProfileTests(TestCase):
         data = {
             "delete_account": "1",
             "confirm_deletion": "on",
+            "password_confirmation": "pass12345!",
             f"ownership_{club.pk}": str(membership.pk),
         }
 
@@ -185,6 +186,8 @@ class OnboardingAndProfileTests(TestCase):
         self.assertFalse(User.objects.filter(pk=self.user.pk).exists())
         club.refresh_from_db()
         self.assertEqual(club.leader, member)
+        member.refresh_from_db()
+        self.assertEqual(member.role, User.LEADER)
         self.assertTrue(Membership.objects.filter(pk=membership.pk).exists())
         self.assertNotIn("_auth_user_id", self.client.session)
         self.assertEqual(len(mail.outbox), 1)
@@ -198,6 +201,7 @@ class OnboardingAndProfileTests(TestCase):
         response = self.client.post(reverse("profile"), {
             "delete_account": "1",
             "confirm_deletion": "on",
+            "password_confirmation": "pass12345!",
         })
 
         self.assertEqual(response.status_code, 200)
@@ -214,6 +218,7 @@ class OnboardingAndProfileTests(TestCase):
             response = self.client.post(reverse("profile"), {
                 "delete_account": "1",
                 "confirm_deletion": "on",
+                "password_confirmation": "pass12345!",
             })
 
         self.assertRedirects(response, reverse("home"))
@@ -223,11 +228,84 @@ class OnboardingAndProfileTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
 
     def test_account_deletion_requires_explicit_confirmation(self):
-        response = self.client.post(reverse("profile"), {"delete_account": "1"})
+        response = self.client.post(reverse("profile"), {
+            "delete_account": "1",
+            "confirm_deletion": "on",
+            "password_confirmation": "wrong-password",
+        })
 
         self.assertEqual(response.status_code, 200)
         self.assertTrue(User.objects.filter(pk=self.user.pk).exists())
         self.assertEqual(mail.outbox, [])
+
+    def test_leader_can_change_to_student_and_transfer_club_to_promoted_member(self):
+        self.user.role = User.LEADER
+        self.user.save(update_fields=["role"])
+        club = Club.objects.create(name="Role transfer", description="Club", leader=self.user)
+        member = make_user("transfer_member")
+        membership = Membership.objects.create(user=member, club=club, status=Membership.APPROVED)
+
+        response = self.client.post(reverse("profile"), {
+            "change_role": "1",
+            "role": User.STUDENT,
+            f"ownership_{club.pk}": str(membership.pk),
+            "password_confirmation": "pass12345!",
+        })
+
+        self.assertRedirects(response, reverse("profile"))
+        self.user.refresh_from_db()
+        member.refresh_from_db()
+        club.refresh_from_db()
+        self.assertEqual(self.user.role, User.STUDENT)
+        self.assertEqual((club.leader, member.role), (member, User.LEADER))
+
+    def test_leader_role_change_requires_transfer_for_each_active_club(self):
+        self.user.role = User.LEADER
+        self.user.save(update_fields=["role"])
+        club = Club.objects.create(name="Role transfer required", description="Club", leader=self.user)
+        Membership.objects.create(user=make_user("transfer_required"), club=club, status=Membership.APPROVED)
+
+        response = self.client.post(reverse("profile"), {
+            "change_role": "1",
+            "role": User.STUDENT,
+            "password_confirmation": "pass12345!",
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "This field is required")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.role, User.LEADER)
+        self.assertEqual(club.leader, self.user)
+
+    def test_leader_role_change_deletes_club_without_active_members(self):
+        self.user.role = User.LEADER
+        self.user.save(update_fields=["role"])
+        club = Club.objects.create(name="No active takeover", description="Club", leader=self.user)
+        inactive = make_user("inactive_member")
+        inactive.is_active = False
+        inactive.save(update_fields=["is_active"])
+        Membership.objects.create(user=inactive, club=club, status=Membership.APPROVED)
+
+        page = self.client.get(reverse("profile"))
+        self.assertContains(page, "will be permanently deleted if you change to Student")
+        response = self.client.post(reverse("profile"), {
+            "change_role": "1",
+            "role": User.STUDENT,
+            "password_confirmation": "pass12345!",
+        })
+
+        self.assertRedirects(response, reverse("profile"))
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.role, User.STUDENT)
+        self.assertFalse(Club.objects.filter(pk=club.pk).exists())
+        self.assertFalse(Membership.objects.filter(club=club).exists())
+
+    def test_role_change_requires_password(self):
+        response = self.client.post(reverse("profile"), {"change_role": "1", "role": User.LEADER})
+
+        self.assertEqual(response.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.role, User.STUDENT)
 
     def test_email_change_needs_confirmation_of_the_new_address(self):
         self.user.onboarded = True
@@ -272,12 +350,12 @@ class LeaveRequestTests(TestCase):
         self.membership.leave_requested_at = timezone.now()
         self.membership.save()
         self.client.force_login(self.leader)
-        self.client.post(reverse("membership_action", args=[self.club.pk, self.membership.pk, "decline-leave"]))
+        self.client.post(reverse("membership_action", args=[self.club.pk, self.membership.pk, "decline-leave"]), {"password_confirmation": "pass12345!"})
         self.membership.refresh_from_db()
         self.assertFalse(self.membership.wants_to_leave)
         self.membership.leave_requested_at = timezone.now()
         self.membership.save()
-        self.client.post(reverse("membership_action", args=[self.club.pk, self.membership.pk, "approve-leave"]))
+        self.client.post(reverse("membership_action", args=[self.club.pk, self.membership.pk, "approve-leave"]), {"password_confirmation": "pass12345!"})
         self.assertFalse(Membership.objects.filter(pk=self.membership.pk).exists())
         self.assertIn("approved", mail.outbox[-1].body)
 
@@ -318,12 +396,17 @@ class LeaveRequestTests(TestCase):
         self.client.force_login(self.student)
         self.client.post(reverse("club_leave_cancel", args=[self.club.pk]))
         self.membership.refresh_from_db()
+        self.assertTrue(self.membership.wants_to_leave)
+        self.client.post(reverse("club_leave_cancel", args=[self.club.pk]), {"password_confirmation": "pass12345!"})
+        self.membership.refresh_from_db()
         self.assertFalse(self.membership.wants_to_leave)
 
     def test_pending_join_request_can_be_withdrawn_directly(self):
         pending = Membership.objects.create(user=make_user("p"), club=self.club)
         self.client.force_login(pending.user)
         self.client.post(reverse("club_leave", args=[self.club.pk]))
+        self.assertTrue(Membership.objects.filter(pk=pending.pk).exists())
+        self.client.post(reverse("club_leave", args=[self.club.pk]), {"password_confirmation": "pass12345!"})
         self.assertFalse(Membership.objects.filter(pk=pending.pk).exists())
 
     def test_leader_dashboard_counts_leave_requests_as_work_to_review(self):
@@ -362,7 +445,10 @@ class EmailNotificationTests(TestCase):
         ma, mb = Membership.objects.create(user=a, club=self.club), Membership.objects.create(user=b, club=self.club, status="approved")
         self.client.force_login(self.leader)
         self.client.post(reverse("membership_action", args=[self.club.pk, ma.pk, "reject"]))
-        self.client.post(reverse("membership_action", args=[self.club.pk, mb.pk, "remove"]))
+        self.assertTrue(Membership.objects.filter(pk=ma.pk).exists())
+        self.assertEqual(mail.outbox, [])
+        self.client.post(reverse("membership_action", args=[self.club.pk, ma.pk, "reject"]), {"password_confirmation": "pass12345!"})
+        self.client.post(reverse("membership_action", args=[self.club.pk, mb.pk, "remove"]), {"password_confirmation": "pass12345!"})
         self.assertEqual([m.to[0] for m in mail.outbox], ["a@example.com", "b@example.com"])
 
     def test_registration_email_carries_a_calendar_file(self):
@@ -398,7 +484,7 @@ class EmailNotificationTests(TestCase):
         new_time = (timezone.localtime() + timedelta(days=5)).strftime("%Y-%m-%dT%H:%M")
         self.client.post(reverse("event_edit", args=[event.pk]), {"title": "Park run", "venue": "Track", "starts_at": new_time, "capacity": "", "description": "5k"})
         self.assertIn("Update", mail.outbox[-1].subject)
-        self.client.post(reverse("event_cancel", args=[event.pk]))
+        self.client.post(reverse("event_cancel", args=[event.pk]), {"password_confirmation": "pass12345!"})
         self.assertIn("Cancelled", mail.outbox[-1].subject)
         self.assertEqual(mail.outbox[-1].to, ["stu@example.com"])
 

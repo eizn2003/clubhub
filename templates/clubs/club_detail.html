@@ -32,13 +32,13 @@
             {% if membership.status == "approved" and membership.wants_to_leave %}
               <span class="badge badge-sun">Leave requested</span>
               <p class="meta">The club leader will review your request. You stay a member until then.</p>
-              <form method="post" action="{% url 'club_leave_cancel' club.pk %}">{% csrf_token %}<button class="btn" type="submit">Withdraw leave request</button></form>
+              <form method="post" action="{% url 'club_leave_cancel' club.pk %}" data-confirm="This will withdraw your leave request. Enter your password to confirm." data-confirm-title="Withdraw leave request?" data-password-confirm="true">{% csrf_token %}<button class="btn" type="submit">Withdraw leave request</button></form>
             {% elif membership.status == "approved" %}
               <span class="badge badge-ok"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>You are a member</span>
               {% include "partials/leave_form.html" %}
             {% elif membership.status == "pending" %}
               <span class="badge badge-sun">Request pending</span>
-              <form method="post" action="{% url 'club_leave' club.pk %}">{% csrf_token %}<button class="btn" type="submit">Cancel request</button></form>
+              <form method="post" action="{% url 'club_leave' club.pk %}" data-confirm="This will withdraw your pending join request. Enter your password to confirm." data-confirm-title="Withdraw join request?" data-password-confirm="true">{% csrf_token %}<button class="btn" type="submit">Cancel request</button></form>
             {% else %}
               <form method="post" action="{% url 'club_join' club.pk %}">{% csrf_token %}<button class="btn btn-primary" type="submit">Request to join</button></form>
             {% endif %}

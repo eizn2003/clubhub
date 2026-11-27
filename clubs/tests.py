@@ -126,6 +126,8 @@ class EventTests(TestCase):
         self.client.post(reverse("event_rsvp", args=[event.pk]))  # duplicate is ignored
         self.assertEqual(RSVP.objects.filter(event=event).count(), 1)
         self.client.post(reverse("event_unrsvp", args=[event.pk]))
+        self.assertEqual(RSVP.objects.filter(event=event).count(), 1)
+        self.client.post(reverse("event_unrsvp", args=[event.pk]), {"password_confirmation": "pass12345!"})
         self.assertEqual(RSVP.objects.filter(event=event).count(), 0)
 
     def test_capacity_is_enforced(self):
@@ -139,6 +141,9 @@ class EventTests(TestCase):
         event = self.make_event()
         self.client.force_login(self.leader)
         self.client.post(reverse("event_cancel", args=[event.pk]))
+        event.refresh_from_db()
+        self.assertFalse(event.is_cancelled)
+        self.client.post(reverse("event_cancel", args=[event.pk]), {"password_confirmation": "pass12345!"})
         event.refresh_from_db()
         self.assertTrue(event.is_cancelled)
         self.client.force_login(self.student)

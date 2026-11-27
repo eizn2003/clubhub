@@ -98,18 +98,14 @@ class PreferencesForm(forms.ModelForm):
         fields = ("interests", "notify_events", "notify_suggestions", "notify_reminders")
 
 
-class AccountDeletionForm(forms.Form):
-    confirm_deletion = forms.BooleanField(
-        required=True, label="I understand that this action is permanent."
-    )
-
+class ClubOwnershipForm(forms.Form):
     def __init__(self, user, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.owned_clubs = []
         clubs = user.led_clubs.all()
         for club in clubs:
             eligible = Membership.objects.filter(
-                club=club, status=Membership.APPROVED
+                club=club, status=Membership.APPROVED, user__is_active=True
             ).exclude(user=user).select_related("user")
             field_name = f"ownership_{club.pk}"
             if eligible.exists():
@@ -123,6 +119,32 @@ class AccountDeletionForm(forms.Form):
                 })
             else:
                 self.owned_clubs.append({"club": club, "field_name": None})
+
+
+class AccountDeletionForm(ClubOwnershipForm):
+    confirm_deletion = forms.BooleanField(
+        required=True, label="I understand that this action is permanent."
+    )
+
+    def __init__(self, user, *args, **kwargs):
+        super().__init__(user, *args, **kwargs)
+        for item in self.owned_clubs:
+            if item["field_name"]:
+                self.fields[item["field_name"]].required = True
+
+
+class RoleChangeForm(ClubOwnershipForm):
+    role = forms.ChoiceField(choices=User.ROLE_CHOICES, label="Account role")
+
+    def __init__(self, user, *args, **kwargs):
+        bound_data = args[0] if args else kwargs.get("data")
+        role = bound_data.get("role") if bound_data is not None else user.role
+        super().__init__(user, *args, **kwargs)
+        self.fields["role"].initial = user.role
+        if user.led_clubs.exists() and role == User.STUDENT:
+            for item in self.owned_clubs:
+                if item["field_name"]:
+                    self.fields[item["field_name"]].required = True
 
 
 class MembershipChoiceField(forms.ModelChoiceField):

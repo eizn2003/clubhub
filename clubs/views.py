@@ -11,6 +11,7 @@ from django.views.decorators.http import require_POST
 from . import mailer, services
 from .forms import ClubForm, EventForm, LeaveRequestForm
 from .models import RSVP, Club, Event, Membership
+from .security import password_confirmation_valid
 
 
 def _led_club_or_404(request, pk):
@@ -206,6 +207,8 @@ def club_leave(request, pk):
     if membership is None:
         return redirect(club)
     if membership.status == Membership.PENDING:
+        if not password_confirmation_valid(request):
+            return redirect(request.POST.get("next") if request.POST.get("next") == reverse("profile") else club)
         membership.delete()
         messages.success(request, "Your join request was withdrawn.")
     elif membership.leave_requested_at:
@@ -225,6 +228,8 @@ def club_leave(request, pk):
 @require_POST
 def club_leave_cancel(request, pk):
     club = get_object_or_404(Club, pk=pk)
+    if not password_confirmation_valid(request):
+        return redirect(club)
     updated = Membership.objects.filter(user=request.user, club=club, leave_requested_at__isnull=False).update(
         leave_requested_at=None, leave_reason=""
     )
@@ -254,6 +259,8 @@ def club_members(request, pk):
 def membership_action(request, pk, membership_id, action):
     club = _led_club_or_404(request, pk)
     membership = get_object_or_404(Membership, pk=membership_id, club=club)
+    if action in {"reject", "remove", "approve-leave", "decline-leave"} and not password_confirmation_valid(request):
+        return redirect("club_members", pk=club.pk)
     member, name = membership.user, membership.user.display_name
     if action == "approve":
         membership.status = Membership.APPROVED
@@ -348,6 +355,8 @@ def event_edit(request, pk):
 @require_POST
 def event_cancel(request, pk):
     event = get_object_or_404(Event, pk=pk, club__leader=request.user)
+    if not password_confirmation_valid(request):
+        return redirect(event)
     event.is_cancelled = True
     event.save(update_fields=["is_cancelled"])
     mailer.event_cancelled(event, [r.user for r in event.rsvps.select_related("user")])
@@ -378,6 +387,8 @@ def event_rsvp(request, pk):
 @require_POST
 def event_unrsvp(request, pk):
     event = get_object_or_404(Event, pk=pk)
+    if not password_confirmation_valid(request):
+        return redirect(event)
     deleted, _ = RSVP.objects.filter(user=request.user, event=event).delete()
     if deleted:
         messages.success(request, "Your registration was cancelled.")

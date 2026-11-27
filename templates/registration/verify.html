@@ -26,7 +26,7 @@
         <button class="btn" type="submit" data-resend{% if resend_wait %} disabled{% endif %}>Send a new code</button>
         <span class="meta" data-resend-note>{% if resend_wait %}Available in {{ resend_wait }}s{% endif %}</span>
       </form>
-      <form method="post" action="{% url 'verify_cancel' %}">{% csrf_token %}
+      <form method="post" action="{% url 'verify_cancel' %}" data-confirm="This will cancel the current confirmation flow. Enter your ClubHub password to confirm." data-confirm-title="Cancel confirmation?" data-password-confirm="true">{% csrf_token %}
         <button class="link-button" type="submit">{% if purpose == "email_change" %}Cancel the email change{% else %}Wrong address? Start over{% endif %}</button>
       </form>
     </div>

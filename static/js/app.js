@@ -13,7 +13,16 @@
   var dialog = document.getElementById("confirm-dialog");
   var pending = null;
 
-  function closeDialog() { if (dialog && dialog.open) dialog.close(); pending = null; }
+  var passwordField = document.getElementById("confirm-password-field");
+  var passwordInput = document.getElementById("confirm-password");
+  var passwordError = document.getElementById("confirm-password-error");
+
+  function closeDialog() {
+    if (dialog && dialog.open) dialog.close();
+    if (passwordInput) passwordInput.value = "";
+    if (passwordError) passwordError.hidden = true;
+    pending = null;
+  }
 
   if (dialog) {
     dialog.addEventListener("click", function (event) {
@@ -21,6 +30,21 @@
       if (action === "cancel" || event.target === dialog) { closeDialog(); }
       if (action === "ok" && pending) {
         var form = pending.form, submitter = pending.submitter;
+        if (form.hasAttribute("data-password-confirm") && !passwordInput.value) {
+          passwordError.hidden = false;
+          passwordInput.focus();
+          return;
+        }
+        if (form.hasAttribute("data-password-confirm")) {
+          var hiddenPassword = form.querySelector('input[name="password_confirmation"]');
+          if (!hiddenPassword) {
+            hiddenPassword = document.createElement("input");
+            hiddenPassword.type = "hidden";
+            hiddenPassword.name = "password_confirmation";
+            form.appendChild(hiddenPassword);
+          }
+          hiddenPassword.value = passwordInput.value;
+        }
         form.dataset.confirmed = "1";
         closeDialog();
         form.requestSubmit(submitter || undefined);
@@ -31,15 +55,20 @@
   document.addEventListener("submit", function (event) {
     var form = event.target;
     var message = form.getAttribute("data-confirm");
-    if (message && form.dataset.confirmed !== "1") {
+    var needsPassword = form.hasAttribute("data-password-confirm");
+    if ((message || needsPassword) && form.dataset.confirmed !== "1") {
       event.preventDefault();
       if (dialog && typeof dialog.showModal === "function") {
         document.getElementById("confirm-title").textContent = form.getAttribute("data-confirm-title") || "Please confirm";
-        document.getElementById("confirm-message").textContent = message;
+        document.getElementById("confirm-message").textContent = message || "Confirm this action.";
+        passwordField.hidden = !needsPassword;
+        if (passwordInput) passwordInput.value = "";
+        if (passwordError) passwordError.hidden = true;
         pending = { form: form, submitter: event.submitter };
         dialog.showModal();
-        dialog.querySelector('[data-dialog="cancel"]').focus();
-      } else if (window.confirm(message)) {
+        if (needsPassword) passwordInput.focus();
+        else dialog.querySelector('[data-dialog="cancel"]').focus();
+      } else if (!needsPassword && window.confirm(message)) {
         form.dataset.confirmed = "1";
         form.requestSubmit(event.submitter || undefined);
       }
