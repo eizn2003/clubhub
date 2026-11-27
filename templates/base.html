@@ -24,7 +24,7 @@
         </div>
         <div class="nav-account">
           {% if user.is_authenticated %}
-            <span class="nav-user"><span class="avatar tile tile-{{ user.accent }}" aria-hidden="true">{{ user.initials }}</span>{{ user.display_name }}</span>
+            <a class="nav-user" href="{% url 'profile' %}"{% if page == 'profile' %} aria-current="page"{% endif %}><span class="avatar tile tile-{{ user.accent }}" aria-hidden="true">{{ user.initials }}</span>{{ user.display_name }}</a>
             <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="link-button">Log out</button></form>
           {% else %}
             <a class="link-button" href="{% url 'login' %}">Log in</a>

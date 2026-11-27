@@ -29,9 +29,13 @@
             <a class="btn" href="{% url 'club_members' club.pk %}">Manage members{% if pending_count %} <span class="badge badge-sun">{{ pending_count }} new</span>{% endif %}</a>
             <a class="btn" href="{% url 'club_edit' club.pk %}">Edit club</a>
           {% elif user.is_authenticated %}
-            {% if membership.status == "approved" %}
+            {% if membership.status == "approved" and membership.wants_to_leave %}
+              <span class="badge badge-sun">Leave requested</span>
+              <p class="meta">The club leader will review your request. You stay a member until then.</p>
+              <form method="post" action="{% url 'club_leave_cancel' club.pk %}">{% csrf_token %}<button class="btn" type="submit">Withdraw leave request</button></form>
+            {% elif membership.status == "approved" %}
               <span class="badge badge-ok"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>You are a member</span>
-              <form method="post" action="{% url 'club_leave' club.pk %}" data-confirm="You will no longer see this club in your dashboard." data-confirm-title="Leave {{ club.name }}?">{% csrf_token %}<button class="btn" type="submit">Leave club</button></form>
+              {% include "partials/leave_form.html" %}
             {% elif membership.status == "pending" %}
               <span class="badge badge-sun">Request pending</span>
               <form method="post" action="{% url 'club_leave' club.pk %}">{% csrf_token %}<button class="btn" type="submit">Cancel request</button></form>

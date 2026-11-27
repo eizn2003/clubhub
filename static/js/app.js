@@ -74,6 +74,83 @@
     if (notice.classList.contains("notice-success")) setTimeout(function () { dismiss(notice); }, 6000);
   });
 
+  // One-time code page: six boxes, paste support, auto-submit, expiry and resend countdowns.
+  var otp = document.querySelector("[data-otp]");
+  if (otp) {
+    var real = otp.querySelector("#id_code");
+    var wrap = otp.querySelector(".otp-boxes");
+    var timer = otp.querySelector("[data-timer]");
+    var countdown = otp.querySelector("[data-countdown]");
+    var confirmButton = otp.querySelector("[data-confirm-button]");
+    var resend = otp.querySelector("[data-resend]");
+    var note = otp.querySelector("[data-resend-note]");
+    var expires = parseInt(otp.getAttribute("data-expires-in"), 10) || 0;
+    var wait = parseInt(otp.getAttribute("data-resend-in"), 10) || 0;
+    var boxes = [];
+
+    function collect() { return boxes.map(function (b) { return b.value; }).join(""); }
+    function sync() {
+      real.value = collect();
+      if (real.value.length === 6 && !confirmButton.disabled) { real.form.requestSubmit(); }
+    }
+    function fill(start, digits) {
+      for (var i = 0; i < digits.length && start + i < boxes.length; i++) { boxes[start + i].value = digits[i]; }
+      var next = Math.min(start + digits.length, boxes.length - 1);
+      boxes[next].focus();
+      sync();
+    }
+    if (wrap && real) {
+      for (var n = 0; n < 6; n++) {
+        var box = document.createElement("input");
+        box.type = "text"; box.inputMode = "numeric"; box.maxLength = 1; box.placeholder = " ";
+        box.className = "otp-box"; box.setAttribute("aria-label", "Digit " + (n + 1)); box.autocomplete = "off";
+        box.disabled = real.disabled;
+        wrap.appendChild(box); boxes.push(box);
+      }
+      boxes.forEach(function (box, index) {
+        box.addEventListener("input", function () {
+          var digits = box.value.replace(/\D/g, "");
+          box.value = "";
+          if (digits) { fill(index, digits); }
+        });
+        box.addEventListener("keydown", function (event) {
+          if (event.key === "Backspace" && !box.value && index > 0) { boxes[index - 1].value = ""; boxes[index - 1].focus(); sync(); }
+          if (event.key === "ArrowLeft" && index > 0) { boxes[index - 1].focus(); }
+          if (event.key === "ArrowRight" && index < 5) { boxes[index + 1].focus(); }
+        });
+        box.addEventListener("paste", function (event) {
+          event.preventDefault();
+          var digits = (event.clipboardData.getData("text") || "").replace(/\D/g, "").slice(0, 6);
+          if (digits) { fill(0, digits); }
+        });
+      });
+      otp.classList.add("has-boxes");
+      if (!real.disabled) { boxes[0].focus(); }
+    }
+
+    function format(total) { var m = Math.floor(total / 60), s = total % 60; return m + ":" + (s < 10 ? "0" : "") + s; }
+    function tick() {
+      if (countdown && expires > 0) { countdown.textContent = format(expires); }
+      if (expires === 0 && countdown) {
+        timer.classList.add("is-expired");
+        timer.innerHTML = "<strong>This code has expired.</strong> Send yourself a new one below.";
+        confirmButton.disabled = true;
+        boxes.forEach(function (b) { b.disabled = true; });
+      }
+      if (resend) {
+        if (wait > 0) { resend.disabled = true; if (note) note.textContent = "Available in " + wait + "s"; }
+        else { resend.disabled = false; if (note) note.textContent = ""; }
+      }
+    }
+    tick();
+    var interval = setInterval(function () {
+      if (expires > 0) { expires -= 1; }
+      if (wait > 0) { wait -= 1; }
+      tick();
+      if (expires === 0 && wait === 0) { clearInterval(interval); }
+    }, 1000);
+  }
+
   // Date pickers open on today and cannot pick a past date.
   var now = new Date();
   now.setMinutes(now.getMinutes() - now.getTimezoneOffset());

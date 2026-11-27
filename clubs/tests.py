@@ -7,18 +7,24 @@ from django.utils import timezone
 from .models import RSVP, Club, Event, Membership, User
 
 
-def make_user(username, role=User.STUDENT):
-    return User.objects.create_user(username, f"{username}@example.com", "pass12345!", role=role, first_name=username.title(), last_name="Test")
+def make_user(username, role=User.STUDENT, verified=True):
+    return User.objects.create_user(
+        username, f"{username}@example.com", "pass12345!", role=role, first_name=username.title(), last_name="Test",
+        email_verified=verified, onboarded=verified,
+    )
 
 
 class AuthTests(TestCase):
-    def test_register_logs_in_and_sets_role(self):
+    def test_register_sets_role_and_waits_for_confirmation(self):
         response = self.client.post(reverse("register"), {
             "username": "amina", "first_name": "Amina", "last_name": "K", "email": "amina@example.com",
             "role": "leader", "password1": "Str0ng-pass-91", "password2": "Str0ng-pass-91",
         })
-        self.assertRedirects(response, reverse("dashboard"))
-        self.assertTrue(User.objects.get(username="amina").is_leader)
+        self.assertRedirects(response, reverse("verify"))
+        user = User.objects.get(username="amina")
+        self.assertTrue(user.is_leader)
+        self.assertFalse(user.email_verified)
+        self.assertEqual(self.client.get(reverse("dashboard")).status_code, 302)  # not logged in yet
 
     def test_register_rejects_duplicate_email(self):
         make_user("first")

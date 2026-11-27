@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Confirm your email{% endblock %}
+{% block main %}
+<main id="main" class="auth">
+  <div class="auth-art tile tile-2">
+    <h1>Check your inbox.</h1>
+    <p>We sent a 6-digit code to <strong>{{ email_masked }}</strong>. Codes stay valid for 5 minutes, so type it in while it is fresh.</p>
+  </div>
+  <div class="auth-form" data-otp data-expires-in="{{ seconds_left }}" data-resend-in="{{ resend_wait }}">
+    <h2>{% if purpose == "email_change" %}Confirm your new email{% else %}Confirm your email{% endif %}</h2>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      <div class="field{% if form.code.errors %} field-invalid{% endif %}">
+        <label for="id_code">Confirmation code</label>
+        <input type="text" id="id_code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="123456" autofocus{% if not seconds_left or locked %} disabled{% endif %}>
+        <div class="otp-boxes" aria-hidden="true"></div>
+        {% for error in form.code.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+      </div>
+      <p class="otp-timer{% if not seconds_left %} is-expired{% endif %}" data-timer aria-live="polite">
+        {% if seconds_left %}This code expires in <strong data-countdown></strong>.{% else %}<strong>No active code.</strong> Send yourself a new one below.{% endif %}
+      </p>
+      <div class="form-actions"><button class="btn btn-primary btn-large btn-block" type="submit" data-confirm-button{% if not seconds_left or locked %} disabled{% endif %}>Confirm</button></div>
+    </form>
+    <div class="otp-side">
+      <form method="post" action="{% url 'verify_resend' %}">{% csrf_token %}
+        <button class="btn" type="submit" data-resend{% if resend_wait %} disabled{% endif %}>Send a new code</button>
+        <span class="meta" data-resend-note>{% if resend_wait %}Available in {{ resend_wait }}s{% endif %}</span>
+      </form>
+      <form method="post" action="{% url 'verify_cancel' %}">{% csrf_token %}
+        <button class="link-button" type="submit">{% if purpose == "email_change" %}Cancel the email change{% else %}Wrong address? Start over{% endif %}</button>
+      </form>
+    </div>
+  </div>
+</main>
+{% endblock %}

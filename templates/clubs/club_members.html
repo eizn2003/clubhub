@@ -21,6 +21,23 @@
   </ul>
   {% else %}{% include "partials/empty.html" with title="No requests to review" text="New join requests will appear here." %}{% endif %}
 </section>
+{% if leaving %}
+<section style="margin-top:3.5rem">
+  <h2 style="margin-bottom:1.25rem">Leave requests <span class="badge badge-sun">{{ leaving|length }}</span></h2>
+  <ul class="rowlist">
+    {% for m in leaving %}
+    <li class="row is-pending">
+      <span class="avatar tile tile-{{ m.user.accent }}" aria-hidden="true">{{ m.user.initials }}</span>
+      <div class="row-main"><strong>{{ m.user.display_name }}</strong><p class="meta">asked {{ m.leave_requested_at|date:"j M Y" }}{% if m.leave_reason %}. Reason: {{ m.leave_reason }}{% else %}. No reason given.{% endif %}</p></div>
+      <div class="row-actions">
+        <form method="post" action="{% url 'membership_action' club.pk m.pk 'approve-leave' %}">{% csrf_token %}<button class="btn btn-primary btn-small" type="submit">Let them leave</button></form>
+        <form method="post" action="{% url 'membership_action' club.pk m.pk 'decline-leave' %}">{% csrf_token %}<button class="btn btn-small" type="submit">Keep member</button></form>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 <section style="margin-top:3.5rem">
   <h2 style="margin-bottom:1.25rem">Approved members <span class="badge">{{ approved|length }}</span></h2>
   {% if approved %}
@@ -28,7 +45,7 @@
     {% for m in approved %}
     <li class="row">
       <span class="avatar tile tile-{{ m.user.accent }}" aria-hidden="true">{{ m.user.initials }}</span>
-      <div class="row-main"><strong>{{ m.user.display_name }}</strong><p class="meta">{{ m.user.email }}, joined {{ m.created_at|date:"j M Y" }}</p></div>
+      <div class="row-main"><strong>{{ m.user.display_name }}{% if m.wants_to_leave %} <span class="badge badge-sun">Leave requested</span>{% endif %}</strong><p class="meta">{{ m.user.email }}, joined {{ m.created_at|date:"j M Y" }}</p></div>
       <div class="row-actions"><form method="post" action="{% url 'membership_action' club.pk m.pk 'remove' %}" data-confirm="{{ m.user.display_name }} will lose access to this club's member list." data-confirm-title="Remove this member?">{% csrf_token %}<button class="btn btn-small" type="submit">Remove</button></form></div>
     </li>
     {% endfor %}

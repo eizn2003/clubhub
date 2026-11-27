@@ -1,0 +1,18 @@
+{% autoescape off %}{{ heading }}
+
+{% for p in paragraphs %}{{ p }}
+
+{% endfor %}{% if code %}Your code: {{ code }}
+
+{% endif %}{% for label, value in details %}{{ label }}: {{ value }}
+{% endfor %}{% if details %}
+{% endif %}{% for item in items %}- {{ item.title }} ({{ item.subtitle }}): {{ item.url }}
+{% endfor %}{% if items %}
+{% endif %}{% if button %}{{ button.0 }}: {{ button.1 }}
+
+{% endif %}{% if outro %}{{ outro }}
+
+{% endif %}--
+ClubHub{% if preferences_url %}
+Manage your email preferences: {{ preferences_url }}{% endif %}
+{% endautoescape %}

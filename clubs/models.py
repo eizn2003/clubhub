@@ -14,6 +14,25 @@ class User(AbstractUser):
     ROLE_CHOICES = [(STUDENT, "Student"), (LEADER, "Club leader")]
 
     role = models.CharField(max_length=10, choices=ROLE_CHOICES, default=STUDENT)
+    email_verified = models.BooleanField(default=False)
+    onboarded = models.BooleanField(default=False)
+    pending_email = models.EmailField(blank=True)
+    # Preferences: interests are Club category keys; they drive suggestions and event emails.
+    interests = models.JSONField(default=list, blank=True)
+    notify_events = models.BooleanField(default=True)
+    notify_suggestions = models.BooleanField(default=True)
+    notify_reminders = models.BooleanField(default=True)
+    suggestions_sent_at = models.DateTimeField(null=True, blank=True)
+
+    def save(self, *args, **kwargs):
+        if self.is_superuser:  # site owners created with createsuperuser skip verification and onboarding
+            self.email_verified = True
+            self.onboarded = True
+        super().save(*args, **kwargs)
+
+    @property
+    def uses_gmail(self):
+        return self.email.lower().endswith(("@gmail.com", "@googlemail.com"))
 
     @property
     def is_leader(self):
@@ -81,10 +100,17 @@ class Membership(models.Model):
     club = models.ForeignKey(Club, on_delete=models.CASCADE, related_name="memberships")
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=PENDING)
     created_at = models.DateTimeField(auto_now_add=True)
+    # Members cannot leave on their own: they ask, and the club leader decides.
+    leave_requested_at = models.DateTimeField(null=True, blank=True)
+    leave_reason = models.CharField(max_length=300, blank=True)
 
     class Meta:
         ordering = ["created_at"]
         constraints = [models.UniqueConstraint(fields=["user", "club"], name="unique_membership")]
+
+    @property
+    def wants_to_leave(self):
+        return self.status == self.APPROVED and self.leave_requested_at is not None
 
     def __str__(self):
         return f"{self.user} in {self.club} ({self.status})"
@@ -98,6 +124,7 @@ class Event(models.Model):
     starts_at = models.DateTimeField()
     capacity = models.PositiveIntegerField(null=True, blank=True, help_text="Leave empty for no limit.")
     is_cancelled = models.BooleanField(default=False)
+    reminder_sent_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -143,3 +170,25 @@ class RSVP(models.Model):
     class Meta:
         ordering = ["created_at"]
         constraints = [models.UniqueConstraint(fields=["user", "event"], name="unique_rsvp")]
+
+
+class OTPChallenge(models.Model):
+    """One active one-time code per user and purpose. In local mode code_hash holds an HMAC of the code;
+    when Supabase Auth delivers and checks the code, code_hash stays empty."""
+
+    SIGNUP = "signup"
+    EMAIL_CHANGE = "email_change"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="otp_challenges")
+    purpose = models.CharField(max_length=20)
+    email = models.EmailField()
+    code_hash = models.CharField(max_length=64, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    @property
+    def age_seconds(self):
+        return (timezone.now() - self.created_at).total_seconds()

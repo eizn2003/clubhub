@@ -88,6 +88,31 @@ if USE_SUPABASE:
 else:
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
 
+# --- Supabase Auth (email OTP and Google sign-in) -----------------------------
+# Supabase Auth delivers and checks one-time codes and handles the Google OAuth round trip.
+# Without real values the app falls back to local one-time codes sent through the mail settings below.
+SITE_URL = os.environ.get("SITE_URL", "http://127.0.0.1:8000")
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
+SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "")
+GOOGLE_LOGIN_ENABLED = os.environ.get("GOOGLE_LOGIN_ENABLED", "True").lower() == "true"
+
+OTP_TTL_SECONDS = 300  # a code is valid for 5 minutes
+OTP_RESEND_SECONDS = 60  # minimum wait before another code can be requested
+OTP_MAX_ATTEMPTS = 5  # wrong guesses allowed per code
+
+# --- Email -------------------------------------------------------------------------
+# Notification emails use Django's mail framework over SMTP. Use the same SMTP account you give
+# Supabase (Dashboard > Authentication > SMTP Settings) so every message comes from one sender.
+# Without a real password, emails are printed to the console instead of being sent.
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+_smtp_ready = bool(EMAIL_HOST_PASSWORD) and not EMAIL_HOST_PASSWORD.startswith("your-")
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend" if _smtp_ready else "django.core.mail.backends.console.EmailBackend"
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.example.com")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "True").lower() == "true"
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "ClubHub <no-reply@example.com>")
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},

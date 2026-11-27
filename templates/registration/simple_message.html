@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="form-shell">
+  <div class="page-head"><h1>{{ title }}</h1></div>
+  <div class="panel"><p class="prose" style="margin:0">{{ text }}</p>{% if cta_url %}<div class="actions"><a class="btn btn-primary" href="{{ cta_url }}">{{ cta_label }}</a></div>{% endif %}</div>
+</div>
+{% endblock %}

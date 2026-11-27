@@ -1,0 +1,10 @@
+<details class="leave">
+  <summary class="btn btn-small">Request to leave</summary>
+  <form method="post" action="{% url 'club_leave' club.pk %}" class="leave-form">
+    {% csrf_token %}{% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    <label for="reason-{{ club.pk }}">Reason <span class="optional">(optional)</span></label>
+    <textarea id="reason-{{ club.pk }}" name="reason" rows="3" maxlength="300"></textarea>
+    <p class="help">The club leader reviews your request. You remain a member until they approve it.</p>
+    <button class="btn btn-small btn-primary" type="submit">Send request</button>
+  </form>
+</details>

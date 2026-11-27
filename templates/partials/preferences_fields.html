@@ -1,0 +1,14 @@
+<fieldset class="pref-block">
+  <legend>What are you into?</legend>
+  <p class="help">Pick as many as you like. We use this to suggest clubs and to tell you about events you might enjoy.</p>
+  <div class="picks">
+    {% for box in form.interests %}<label class="pick" for="{{ box.id_for_label }}">{{ box.tag }}<span>{{ box.choice_label }}</span></label>{% endfor %}
+  </div>
+</fieldset>
+<fieldset class="pref-block">
+  <legend>Emails you want</legend>
+  <label class="switch">{{ form.notify_events }}<span class="switch-ui" aria-hidden="true"></span><span class="switch-text"><strong>New events</strong>Events from your clubs and from categories you follow</span></label>
+  <label class="switch">{{ form.notify_suggestions }}<span class="switch-ui" aria-hidden="true"></span><span class="switch-text"><strong>Club suggestions</strong>A weekly pick of clubs that match your interests</span></label>
+  <label class="switch">{{ form.notify_reminders }}<span class="switch-ui" aria-hidden="true"></span><span class="switch-text"><strong>Event reminders</strong>A note the day before an event you registered for</span></label>
+  <p class="help">Codes, confirmations and answers to your own requests are always sent.</p>
+</fieldset>

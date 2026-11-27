@@ -1,14 +1,15 @@
 from django.contrib import messages
-from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Count, Q
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .forms import ClubForm, EventForm, RegisterForm
+from . import mailer, services
+from .forms import ClubForm, EventForm, LeaveRequestForm
 from .models import RSVP, Club, Event, Membership
 
 
@@ -57,21 +58,11 @@ def home(request):
     )
 
 
-# --- Accounts ---------------------------------------------------------------
-def register(request):
-    if request.user.is_authenticated:
-        return redirect("dashboard")
-    form = RegisterForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
-        user = form.save()
-        login(request, user)
-        messages.success(request, "Your account has been created.")
-        return redirect("dashboard")
-    return render(request, "registration/register.html", {"form": form})
-
-
+# --- Dashboard --------------------------------------------------------------
 @login_required
 def dashboard(request):
+    if not request.user.onboarded:
+        return redirect("welcome")
     now = timezone.now()
     memberships = request.user.memberships.select_related("club")
     registered = _with_counts(
@@ -81,13 +72,17 @@ def dashboard(request):
         request.user.led_clubs.annotate(
             pending_total=Count("memberships", filter=Q(memberships__status=Membership.PENDING)),
             members_total=Count("memberships", filter=Q(memberships__status=Membership.APPROVED)),
+            leave_total=Count(
+                "memberships",
+                filter=Q(memberships__status=Membership.APPROVED, memberships__leave_requested_at__isnull=False),
+            ),
         )
     )
     led_events = _with_counts(Event.objects.filter(club__leader=request.user, starts_at__gte=now, is_cancelled=False))
     joined = sum(1 for m in memberships if m.status == Membership.APPROVED)
     waiting = sum(1 for m in memberships if m.status == Membership.PENDING)
     if request.user.is_leader:
-        pending_total = sum(c.pending_total for c in led_clubs)
+        pending_total = sum(c.pending_total + c.leave_total for c in led_clubs)
         stats = [
             {"value": len(led_clubs), "label": "Clubs you lead"},
             {"value": sum(c.members_total for c in led_clubs), "label": "Members across your clubs"},
@@ -103,7 +98,10 @@ def dashboard(request):
     return render(
         request,
         "clubs/dashboard.html",
-        {"memberships": memberships, "registered": registered, "led_clubs": led_clubs, "led_events": led_events, "stats": stats},
+        {
+            "memberships": memberships, "registered": registered, "led_clubs": led_clubs, "led_events": led_events,
+            "stats": stats, "suggested": services.suggested_clubs(request.user, 3, fill=True),
+        },
     )
 
 
@@ -182,8 +180,10 @@ def club_join(request, pk):
     if club.leader_id == request.user.id:
         messages.error(request, "You lead this club, so you are already part of it.")
     else:
-        _, created = Membership.objects.get_or_create(user=request.user, club=club)
+        membership, created = Membership.objects.get_or_create(user=request.user, club=club)
         if created:
+            mailer.join_request_sent(membership)
+            mailer.join_request_received(membership)
             messages.success(request, "Join request sent. The club leader will review it.")
         else:
             messages.info(request, "You have already requested to join this club.")
@@ -193,10 +193,36 @@ def club_join(request, pk):
 @login_required
 @require_POST
 def club_leave(request, pk):
+    """Members cannot leave directly. A pending join request can be withdrawn; an approved member sends a leave request."""
     club = get_object_or_404(Club, pk=pk)
-    deleted, _ = Membership.objects.filter(user=request.user, club=club).delete()
-    if deleted:
-        messages.success(request, "You are no longer part of this club.")
+    membership = Membership.objects.filter(user=request.user, club=club).first()
+    if membership is None:
+        return redirect(club)
+    if membership.status == Membership.PENDING:
+        membership.delete()
+        messages.success(request, "Your join request was withdrawn.")
+    elif membership.leave_requested_at:
+        messages.info(request, "Your leave request is already with the club leader.")
+    else:
+        form = LeaveRequestForm(request.POST)
+        membership.leave_requested_at = timezone.now()
+        membership.leave_reason = form.cleaned_data.get("reason", "").strip() if form.is_valid() else ""
+        membership.save(update_fields=["leave_requested_at", "leave_reason"])
+        mailer.leave_request_sent(membership)
+        mailer.leave_request_received(membership)
+        messages.success(request, "Leave request sent. You stay a member until the club leader decides.")
+    return redirect(request.POST.get("next") if request.POST.get("next") == reverse("profile") else club)
+
+
+@login_required
+@require_POST
+def club_leave_cancel(request, pk):
+    club = get_object_or_404(Club, pk=pk)
+    updated = Membership.objects.filter(user=request.user, club=club, leave_requested_at__isnull=False).update(
+        leave_requested_at=None, leave_reason=""
+    )
+    if updated:
+        messages.success(request, "Leave request withdrawn. You are still a member.")
     return redirect(club)
 
 
@@ -210,6 +236,7 @@ def club_members(request, pk):
         {
             "club": club,
             "pending": memberships.filter(status=Membership.PENDING),
+            "leaving": memberships.filter(status=Membership.APPROVED, leave_requested_at__isnull=False),
             "approved": memberships.filter(status=Membership.APPROVED),
         },
     )
@@ -220,14 +247,29 @@ def club_members(request, pk):
 def membership_action(request, pk, membership_id, action):
     club = _led_club_or_404(request, pk)
     membership = get_object_or_404(Membership, pk=membership_id, club=club)
+    member, name = membership.user, membership.user.display_name
     if action == "approve":
         membership.status = Membership.APPROVED
         membership.save(update_fields=["status"])
-        messages.success(request, f"{membership.user.display_name} is now a member.")
-    elif action in ("reject", "remove"):
-        name = membership.user.display_name
+        mailer.membership_decision(member, club, "approved")
+        messages.success(request, f"{name} is now a member.")
+    elif action == "reject":
         membership.delete()
-        messages.success(request, f"{name} was {'declined' if action == 'reject' else 'removed'}.")
+        mailer.membership_decision(member, club, "declined")
+        messages.success(request, f"{name} was declined.")
+    elif action == "remove":
+        membership.delete()
+        mailer.membership_decision(member, club, "removed")
+        messages.success(request, f"{name} was removed.")
+    elif action == "approve-leave":
+        membership.delete()
+        mailer.leave_decision(member, club, approved=True)
+        messages.success(request, f"{name} has left the club.")
+    elif action == "decline-leave":
+        membership.leave_requested_at, membership.leave_reason = None, ""
+        membership.save(update_fields=["leave_requested_at", "leave_reason"])
+        mailer.leave_decision(member, club, approved=False)
+        messages.success(request, f"{name} stays in the club.")
     else:
         return HttpResponseForbidden("Unknown action.")
     return redirect("club_members", pk=club.pk)
@@ -267,6 +309,7 @@ def event_create(request, pk):
         event = form.save(commit=False)
         event.club = club
         event.save()
+        mailer.new_event(event)
         messages.success(request, "Event created.")
         return redirect(event)
     return render(
@@ -279,9 +322,12 @@ def event_create(request, pk):
 @login_required
 def event_edit(request, pk):
     event = get_object_or_404(Event, pk=pk, club__leader=request.user)
+    before = (event.starts_at.replace(second=0, microsecond=0), event.venue)  # captured before the form touches the instance
     form = EventForm(request.POST or None, instance=event)
     if request.method == "POST" and form.is_valid():
         form.save()
+        if (event.starts_at.replace(second=0, microsecond=0), event.venue) != before:
+            mailer.event_updated(event, [r.user for r in event.rsvps.select_related("user")])
         messages.success(request, "Event updated.")
         return redirect(event)
     return render(
@@ -297,6 +343,7 @@ def event_cancel(request, pk):
     event = get_object_or_404(Event, pk=pk, club__leader=request.user)
     event.is_cancelled = True
     event.save(update_fields=["is_cancelled"])
+    mailer.event_cancelled(event, [r.user for r in event.rsvps.select_related("user")])
     messages.success(request, "Event cancelled. Registered attendees can still see it marked as cancelled.")
     return redirect(event)
 
@@ -315,6 +362,7 @@ def event_rsvp(request, pk):
         else:
             _, created = RSVP.objects.get_or_create(user=request.user, event=event)
             if created:
+                mailer.rsvp_confirmation(request.user, event)
                 messages.success(request, "You are registered for this event.")
     return redirect(event)
 

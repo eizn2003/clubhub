@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="form-shell">
+  {% if validlink is False %}
+    {% url 'password_reset' as reset_url %}{% include "partials/empty.html" with title="This link has expired" text="Reset links work once and for a limited time. Ask for a new one." action_url=reset_url action_label="Send a new link" %}
+  {% else %}
+  <div class="page-head"><div><h1>{{ title }}</h1><p class="meta">{{ intro }}</p></div></div>
+  <form method="post" class="form-panel" novalidate>
+    {% csrf_token %}
+    <div class="form-grid">{% include "partials/form_body.html" %}</div>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">{{ submit }}</button><a class="btn" href="{% url 'home' %}">Cancel</a></div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

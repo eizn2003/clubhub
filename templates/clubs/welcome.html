@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Set your preferences{% endblock %}
+{% block content %}
+<div class="form-shell wide">
+  <div class="page-head"><div><h1>Make ClubHub yours, {{ user.first_name|default:user.username }}.</h1><p class="meta">Two quick choices. You can change them any time from your profile.</p></div></div>
+  <form method="post" class="form-panel stack-sm" novalidate>
+    {% csrf_token %}
+    {% include "partials/preferences_fields.html" %}
+    <div class="form-actions">
+      <button class="btn btn-primary btn-large" type="submit">Save and continue</button>
+      <button class="btn btn-large" type="submit" name="skip" value="1">Skip for now</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

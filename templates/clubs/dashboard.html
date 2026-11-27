@@ -17,9 +17,9 @@
     {% if led_clubs %}
     <ul class="rowlist">
       {% for club in led_clubs %}
-      <li class="row{% if club.pending_total %} is-pending{% endif %}">
+      <li class="row{% if club.pending_total or club.leave_total %} is-pending{% endif %}">
         <span class="avatar tile tile-{{ club.accent }}" aria-hidden="true">{{ club.initial }}</span>
-        <div class="row-main"><a href="{{ club.get_absolute_url }}">{{ club.name }}</a><p class="meta">{{ club.members_total }} member{{ club.members_total|pluralize }}{% if club.pending_total %}, {{ club.pending_total }} request{{ club.pending_total|pluralize }} waiting{% endif %}</p></div>
+        <div class="row-main"><a href="{{ club.get_absolute_url }}">{{ club.name }}</a><p class="meta">{{ club.members_total }} member{{ club.members_total|pluralize }}{% if club.pending_total or club.leave_total %}, {{ club.pending_total|add:club.leave_total }} request{{ club.pending_total|add:club.leave_total|pluralize }} waiting{% endif %}</p></div>
         <div class="row-actions"><a class="btn btn-small" href="{% url 'club_members' club.pk %}">Members</a><a class="btn btn-small" href="{% url 'event_create' club.pk %}">New event</a></div>
       </li>
       {% endfor %}
@@ -36,11 +36,18 @@
       {% for m in memberships %}
       <li class="row"><span class="avatar tile tile-{{ m.club.accent }}" aria-hidden="true">{{ m.club.initial }}</span>
         <div class="row-main"><a href="{{ m.club.get_absolute_url }}">{{ m.club.name }}</a><p class="meta">{{ m.club.get_category_display }}</p></div>
-        {% if m.status == "approved" %}<span class="badge badge-ok">Member</span>{% else %}<span class="badge badge-sun">Request pending</span>{% endif %}</li>
+        {% if m.wants_to_leave %}<span class="badge badge-sun">Leave requested</span>{% elif m.status == "approved" %}<span class="badge badge-ok">Member</span>{% else %}<span class="badge badge-sun">Request pending</span>{% endif %}</li>
       {% endfor %}
     </ul>
     {% else %}{% include "partials/empty.html" with title="You have not joined any clubs" text="Find one that fits and send a join request." action_url=club_list_url action_label="Browse clubs" %}{% endif %}
   </section>{% endif %}
+
+  {% if suggested %}
+  <section>
+    <div class="section-head"><h2>Suggested for you</h2><a href="{% url 'profile' %}#preferences">{% if user.interests %}Change your interests{% else %}Choose your interests{% endif %}</a></div>
+    <ul class="posters">{% for club in suggested %}{% include "partials/club_poster.html" %}{% endfor %}</ul>
+  </section>
+  {% endif %}
 
   {% if registered or not user.is_leader %}<section>
     <h2 style="margin-bottom:1.25rem">Events you registered for</h2>

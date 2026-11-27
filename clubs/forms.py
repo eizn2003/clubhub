@@ -21,9 +21,18 @@ class RegisterForm(UserCreationForm):
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
-        if User.objects.filter(email__iexact=email).exists():
+        # Only a confirmed account blocks an address; an abandoned sign-up must not lock its real owner out.
+        if User.objects.filter(email__iexact=email, email_verified=True).exists():
             raise forms.ValidationError("An account with this email already exists.")
         return email
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        user.email_verified = False
+        if commit:
+            User.objects.filter(email__iexact=user.email, email_verified=False).delete()
+            user.save()
+        return user
 
 
 class ClubForm(forms.ModelForm):
@@ -59,3 +68,45 @@ class EventForm(forms.ModelForm):
         if value is not None and self.instance.pk and value < self.instance.attendee_count:
             raise forms.ValidationError(f"{self.instance.attendee_count} people have already registered; capacity cannot be lower.")
         return value
+
+
+class ProfileForm(forms.ModelForm):
+    class Meta:
+        model = User
+        fields = ("first_name", "last_name", "username", "email")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ("first_name", "last_name", "email"):
+            self.fields[name].required = True
+        self.fields["email"].help_text = "Changing your email means confirming the new address with a code."
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        if User.objects.filter(email__iexact=email, email_verified=True).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Another account already uses this email.")
+        return email
+
+
+class PreferencesForm(forms.ModelForm):
+    interests = forms.MultipleChoiceField(
+        choices=Club.CATEGORY_CHOICES, widget=forms.CheckboxSelectMultiple, required=False, label="Interests"
+    )
+
+    class Meta:
+        model = User
+        fields = ("interests", "notify_events", "notify_suggestions", "notify_reminders")
+
+
+class OTPForm(forms.Form):
+    code = forms.CharField(max_length=12, label="Confirmation code")
+
+    def clean_code(self):
+        digits = "".join(ch for ch in self.cleaned_data["code"] if ch.isdigit())
+        if len(digits) != 6:
+            raise forms.ValidationError("Enter the 6-digit code from your email.")
+        return digits
+
+
+class LeaveRequestForm(forms.Form):
+    reason = forms.CharField(max_length=300, required=False)

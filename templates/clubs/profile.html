@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Your profile{% endblock %}
+{% block content %}
+<div class="profile-head">
+  <span class="avatar avatar-xl tile tile-{{ user.accent }}" aria-hidden="true">{{ user.initials }}</span>
+  <div><h1>{{ user.display_name }}</h1><p class="meta">{{ user.get_role_display }}, {{ user.email }}</p></div>
+</div>
+{% if user.pending_email %}
+<div class="notice notice-info" role="status"><span class="notice-mark"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg></span>
+  <p>Waiting for you to confirm <strong>{{ user.pending_email }}</strong>. Your email stays {{ user.email }} until then.</p>
+  <a class="btn btn-small" style="align-self:center;margin-right:.75rem" href="{% url 'verify' %}">Enter the code</a></div>
+{% endif %}
+
+<div class="stack-lg">
+  <section>
+    <h2 style="margin-bottom:1.25rem">Your details</h2>
+    <form method="post" class="form-panel" novalidate>
+      {% csrf_token %}
+      <div class="form-grid">{% include "partials/form_body.html" with form=info %}</div>
+      <div class="form-actions"><button class="btn btn-primary" type="submit" name="save_info" value="1">Save details</button></div>
+    </form>
+  </section>
+
+  <section id="preferences">
+    <h2 style="margin-bottom:1.25rem">Preferences</h2>
+    <form method="post" class="form-panel stack-sm" novalidate>
+      {% csrf_token %}
+      {% include "partials/preferences_fields.html" with form=prefs %}
+      <div class="form-actions"><button class="btn btn-primary" type="submit" name="save_prefs" value="1">Save preferences</button></div>
+    </form>
+  </section>
+
+  <section>
+    <h2 style="margin-bottom:1.25rem">Sign-in and security</h2>
+    <div class="panel stack-sm">
+      <div class="row-plain"><div><strong>Password</strong><p class="meta">Change it whenever you like.</p></div><a class="btn btn-small" href="{% url 'password_change' %}">Change password</a></div>
+      {% if google_enabled %}
+      <div class="row-plain"><div><strong>Google sign-in</strong>
+        <p class="meta">{% if user.uses_gmail %}Available. Use the Google button on the log-in page with {{ user.email }}.{% else %}Available for Gmail addresses. Your email is {{ user.email }}, so you will keep using your password.{% endif %}</p></div>
+        <span class="badge{% if user.uses_gmail %} badge-ok{% endif %}">{% if user.uses_gmail %}On{% else %}Not available{% endif %}</span></div>
+      {% endif %}
+    </div>
+  </section>
+
+  <section>
+    <h2 style="margin-bottom:1.25rem">Your clubs</h2>
+    {% if memberships %}
+    <ul class="rowlist">
+      {% for m in memberships %}
+      <li class="row">
+        <span class="avatar tile tile-{{ m.club.accent }}" aria-hidden="true">{{ m.club.initial }}</span>
+        <div class="row-main"><a href="{{ m.club.get_absolute_url }}">{{ m.club.name }}</a><p class="meta">{{ m.club.get_category_display }}</p></div>
+        {% if m.status == "pending" %}
+          <span class="badge badge-sun">Request pending</span>
+          <form method="post" action="{% url 'club_leave' m.club.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{% url 'profile' %}"><button class="btn btn-small" type="submit">Withdraw request</button></form>
+        {% elif m.wants_to_leave %}
+          <span class="badge badge-sun">Leave requested</span>
+          <form method="post" action="{% url 'club_leave_cancel' m.club.pk %}">{% csrf_token %}<button class="btn btn-small" type="submit">Withdraw leave request</button></form>
+        {% else %}
+          <span class="badge badge-ok">Member</span>
+          {% url 'profile' as profile_url %}{% include "partials/leave_form.html" with club=m.club next_url=profile_url %}
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}{% url 'club_list' as club_list_url %}{% include "partials/empty.html" with title="You have not joined any clubs" text="When you do, you can manage your memberships here." action_url=club_list_url action_label="Browse clubs" %}{% endif %}
+  </section>
+</div>
+{% endblock %}
