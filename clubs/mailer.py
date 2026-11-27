@@ -82,6 +82,14 @@ def email_changed_notice(old_email, new_email, user):
                    button=("Reset password", link(reverse("password_reset"))), accent="#cf3f1a")])
 
 
+def account_deleted(email):
+    deliver([build(email, "Your ClubHub account has been permanently deleted",
+                   heading="Account permanently deleted",
+                   paragraphs=["Your ClubHub account has been permanently deleted as requested.",
+                               "You have been signed out. If you did not request this, contact the ClubHub team."],
+                   accent="#cf3f1a")])
+
+
 # --- Clubs ----------------------------------------------------------------------------
 def join_request_sent(membership):
     club = membership.club

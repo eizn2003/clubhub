@@ -167,6 +167,67 @@ class OnboardingAndProfileTests(TestCase):
         self.assertEqual(sorted(self.user.interests), ["arts", "sports"])
         self.assertFalse(self.user.notify_events)
 
+    def test_account_deletion_transfers_owned_club_emails_and_logs_out(self):
+        club = Club.objects.create(name="Owned club", description="Club", leader=self.user)
+        member = make_user("member")
+        membership = Membership.objects.create(user=member, club=club, status=Membership.APPROVED)
+        data = {
+            "delete_account": "1",
+            "confirm_deletion": "on",
+            f"ownership_{club.pk}": str(membership.pk),
+        }
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse("profile"), data)
+
+        self.assertRedirects(response, reverse("home"))
+        self.assertFalse(User.objects.filter(pk=self.user.pk).exists())
+        club.refresh_from_db()
+        self.assertEqual(club.leader, member)
+        self.assertTrue(Membership.objects.filter(pk=membership.pk).exists())
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.user.email])
+        self.assertIn("permanently deleted", mail.outbox[0].subject.lower())
+
+    def test_account_deletion_requires_a_new_leader_for_clubs_with_approved_members(self):
+        club = Club.objects.create(name="Owned club", description="Club", leader=self.user)
+        Membership.objects.create(user=make_user("member"), club=club, status=Membership.APPROVED)
+
+        response = self.client.post(reverse("profile"), {
+            "delete_account": "1",
+            "confirm_deletion": "on",
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "This field is required")
+        self.assertTrue(User.objects.filter(pk=self.user.pk).exists())
+        self.assertEqual(club.leader, self.user)
+        self.assertEqual(mail.outbox, [])
+
+    def test_account_deletion_removes_owned_clubs_without_approved_members(self):
+        club = Club.objects.create(name="Empty owned club", description="Club", leader=self.user)
+        pending = Membership.objects.create(user=make_user("pending"), club=club)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse("profile"), {
+                "delete_account": "1",
+                "confirm_deletion": "on",
+            })
+
+        self.assertRedirects(response, reverse("home"))
+        self.assertFalse(User.objects.filter(pk=self.user.pk).exists())
+        self.assertFalse(Club.objects.filter(pk=club.pk).exists())
+        self.assertFalse(Membership.objects.filter(pk=pending.pk).exists())
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_account_deletion_requires_explicit_confirmation(self):
+        response = self.client.post(reverse("profile"), {"delete_account": "1"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(User.objects.filter(pk=self.user.pk).exists())
+        self.assertEqual(mail.outbox, [])
+
     def test_email_change_needs_confirmation_of_the_new_address(self):
         self.user.onboarded = True
         self.user.save()

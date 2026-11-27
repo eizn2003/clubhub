@@ -2,15 +2,17 @@
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
+from django.contrib.auth import logout
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.shortcuts import redirect, render, resolve_url
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from . import mailer, otp, services, supabase
-from .forms import OTPForm, PreferencesForm, ProfileForm, RegisterForm
-from .models import Membership, OTPChallenge, User
+from .forms import AccountDeletionForm, OTPForm, PreferencesForm, ProfileForm, RegisterForm
+from .models import Club, Membership, OTPChallenge, User
 
 PENDING = "pending_user_id"
 GMAIL_ONLY_HINT = "Google sign-in works for Gmail addresses."
@@ -220,7 +222,23 @@ def profile(request):
     posted = request.POST if request.method == "POST" else None
     info = ProfileForm(posted if posted and "save_info" in posted else None, instance=user)
     prefs = PreferencesForm(posted if posted and "save_prefs" in posted else None, instance=user)
-    if posted and "save_info" in posted and info.is_valid():
+    deletion = AccountDeletionForm(user, posted if posted and "delete_account" in posted else None)
+    if posted and "delete_account" in posted:
+        if deletion.is_valid():
+            email = user.email
+            with transaction.atomic():
+                for item in deletion.owned_clubs:
+                    club = item["club"]
+                    if item["field_name"]:
+                        new_leader = deletion.cleaned_data[item["field_name"]].user
+                        Club.objects.filter(pk=club.pk, leader=user).update(leader=new_leader)
+                    else:
+                        club.delete()
+                user.delete()
+                transaction.on_commit(lambda: mailer.account_deleted(email))
+            logout(request)
+            return redirect("home")
+    elif posted and "save_info" in posted and info.is_valid():
         old_email = User.objects.values_list("email", flat=True).get(pk=user.pk)
         new_email = info.cleaned_data["email"]
         changed = new_email.lower() != old_email.lower()
@@ -235,12 +253,16 @@ def profile(request):
             return redirect("verify")
         messages.success(request, "Your details were saved.")
         return redirect("profile")
-    if posted and "save_prefs" in posted and prefs.is_valid():
+    elif posted and "save_prefs" in posted and prefs.is_valid():
         prefs.save()
         messages.success(request, "Your preferences were saved.")
         return redirect("profile")
     memberships = Membership.objects.filter(user=user).select_related("club")
+    for item in deletion.owned_clubs:
+        if item["field_name"]:
+            item["field"] = deletion[item["field_name"]]
     return render(request, "clubs/profile.html", {
         "info": info, "prefs": prefs, "memberships": memberships,
+        "deletion": deletion,
         "google_enabled": supabase.google_enabled(),
     })

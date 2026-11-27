@@ -43,6 +43,33 @@
   </section>
 
   <section>
+    <h2 style="margin-bottom:1.25rem">Delete account</h2>
+    <div class="panel stack-sm">
+      <p class="meta">Deleting your account is permanent. You will be signed out, and a confirmation email will be sent to {{ user.email }}.</p>
+      {% if deletion.owned_clubs %}
+      <p class="meta">Choose an approved member to take ownership of each club. Clubs without approved members will be deleted along with their events, memberships, and any pending join requests.</p>
+      {% endif %}
+      <form method="post" class="stack-sm">
+        {% csrf_token %}
+        {% for item in deletion.owned_clubs %}
+          {% if item.field_name %}
+          <div class="field">
+            <label for="{{ item.field.id_for_label }}">{{ item.field.label }}</label>
+              {{ item.field }}
+              {% for error in item.field.errors %}<p class="error">{{ error }}</p>{% endfor %}
+          </div>
+          {% else %}
+          <div class="notice notice-error" role="status"><span class="notice-mark"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></span><p>No approved members can take over {{ item.club.name }}. Deleting your account will also permanently delete this club and its data.</p></div>
+          {% endif %}
+        {% endfor %}
+        <label class="check-row">{{ deletion.confirm_deletion }} {{ deletion.confirm_deletion.label }}</label>
+        {% for error in deletion.confirm_deletion.errors %}<p class="error">{{ error }}</p>{% endfor %}
+        <button class="btn btn-small" type="submit" name="delete_account" value="1">Permanently delete account</button>
+      </form>
+    </div>
+  </section>
+
+  <section>
     <h2 style="margin-bottom:1.25rem">Your clubs</h2>
     {% if memberships %}
     <ul class="rowlist">

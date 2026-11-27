@@ -83,7 +83,7 @@ Right after confirming their email, new users choose **interests** (club categor
 
 ### The profile page
 
-Users can change their name, username and email, set their preferences, change their password, and see all their clubs with their status (member, request pending, leave requested). Changing an email address is not instant: the new address must be confirmed with a code, and the old address receives a security notice once the change completes.
+Users can change their name, username and email, set their preferences, change their password, and see all their clubs with their status (member, request pending, leave requested). Changing an email address is not instant: the new address must be confirmed with a code, and the old address receives a security notice once the change completes. Users can also permanently delete their account from this page. Club leaders must transfer each club to an approved member; clubs without approved members (including their pending requests and events) are deleted with the account. The deleted address receives a confirmation email and the user is signed out.
 
 *Why:* people need to keep their details correct, and an email change is a sensitive action, so it must prove the new address is real and warn the old one.
 
@@ -117,6 +117,7 @@ Email is how ClubHub reaches people when they are not looking at the site. It co
 | Event details changed / event cancelled | Everyone registered for it |
 | Email address changed (security notice) | The old address |
 | Password reset | The account owner |
+| Account permanently deleted | The deleted account's email address |
 
 **Sent only if the user wants them** (they follow the preferences, and each links to the profile page to switch it off):
 
@@ -239,11 +240,45 @@ SUPABASE_DB_PASSWORD=<your database password>
 
 Use the **Session pooler** details. Supabase's direct connection uses IPv6 by default, which many home networks cannot reach, while the pooler works everywhere. The Transaction pooler (port 6543) also works.
 
-Then create the tables and protect them:
+For a brand-new database, create the tables:
 
 ```bash
 python manage.py migrate
 ```
+
+If this database already contains ClubHub/Django tables and `migrate` stops with
+`relation "django_content_type" already exists`, Django's migration ledger may be
+empty even though the schema is present. Do not drop tables or run a blanket
+`--fake`. First back up the database and inspect the migration history and plan:
+
+```bash
+python manage.py showmigrations
+python manage.py migrate --plan
+```
+
+For an existing database whose tables and columns already match this project's
+migrations, record the existing schema migrations as applied without running their
+SQL, then let Django run any remaining data migrations:
+
+```bash
+python manage.py migrate --fake-initial
+python manage.py migrate contenttypes --fake
+python manage.py migrate auth --fake
+python manage.py migrate admin --fake
+python manage.py migrate sessions --fake
+python manage.py migrate clubs 0002_accounts_preferences_otp --fake
+python manage.py migrate
+python manage.py showmigrations
+```
+
+`--fake-initial` only checks for initial tables; it does not verify columns or
+constraints. The later `--fake` commands also only update Django's migration ledger,
+not the schema, so use them only after confirming the existing schema matches the
+migrations. The final `migrate` applies pending migrations normally. In particular,
+`clubs.0003_mark_existing_users` marks existing accounts as email-verified and
+onboarded; check this data migration before running it if the database contains
+accounts that still need confirmation or onboarding. If any schema check or migration
+fails, stop rather than trying more fake migrations.
 
 Open the Supabase **SQL editor**, paste the contents of `supabase/enable_rls.sql`, and run it. Run it again **after every future migration that adds a table**, since new tables start unprotected. Running it twice is harmless.
 

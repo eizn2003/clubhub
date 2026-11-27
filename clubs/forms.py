@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.utils import timezone
 
-from .models import Club, Event, User
+from .models import Club, Event, Membership, User
 
 
 class RegisterForm(UserCreationForm):
@@ -96,6 +96,38 @@ class PreferencesForm(forms.ModelForm):
     class Meta:
         model = User
         fields = ("interests", "notify_events", "notify_suggestions", "notify_reminders")
+
+
+class AccountDeletionForm(forms.Form):
+    confirm_deletion = forms.BooleanField(
+        required=True, label="I understand that this action is permanent."
+    )
+
+    def __init__(self, user, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.owned_clubs = []
+        clubs = user.led_clubs.all()
+        for club in clubs:
+            eligible = Membership.objects.filter(
+                club=club, status=Membership.APPROVED
+            ).exclude(user=user).select_related("user")
+            field_name = f"ownership_{club.pk}"
+            if eligible.exists():
+                self.fields[field_name] = MembershipChoiceField(
+                    queryset=eligible,
+                    empty_label="Choose a new club leader",
+                    label=f"New leader for {club.name}",
+                )
+                self.owned_clubs.append({
+                    "club": club, "field_name": field_name, "field": self[field_name],
+                })
+            else:
+                self.owned_clubs.append({"club": club, "field_name": None})
+
+
+class MembershipChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, membership):
+        return membership.user.display_name
 
 
 class OTPForm(forms.Form):
