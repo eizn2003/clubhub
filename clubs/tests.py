@@ -256,3 +256,11 @@ class StaticServingTests(TestCase):
         finally:
             importlib.reload(config.urls)
             clear_url_caches()
+            
+class FaviconTests(TestCase):
+    def test_pages_declare_the_favicon_and_root_request_redirects(self):
+        page = self.client.get(reverse("home"))
+        self.assertContains(page, 'rel="icon"')
+        self.assertContains(page, "favicon.svg")
+        self.assertContains(page, "apple-touch-icon.png")
+        self.assertEqual(self.client.get("/favicon.ico").status_code, 301)
